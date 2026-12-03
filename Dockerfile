@@ -12,6 +12,8 @@ RUN npm test
 RUN npm run build
 
 FROM base AS runner
+ARG APK_CACHE_BUST=1
+RUN apk update && apk upgrade --no-cache
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
