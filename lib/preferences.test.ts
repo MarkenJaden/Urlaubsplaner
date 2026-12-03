@@ -159,4 +159,41 @@ describe('Gleitzeit preferences', () => {
       { feedCategories: null, feedBusyStatus: null, feedSensitivity: null, feedCustomSummary: null },
     )).toEqual({})
   })
+
+  it('validates outlookSyncConfig modes, debounceMinutes, and intervalHours', () => {
+    const valid = parsePreferences({
+      outlookSyncConfig: {
+        mode: 'both',
+        targetEmail: 'max@firma.de',
+        feedId: 'feed-1',
+        debounceMinutes: 10,
+        intervalHours: 24,
+        onlyIfChangedOnPeriodic: true,
+        ensureCategories: true,
+        categoryColor: 'preset8',
+      },
+    })
+    expect(valid?.outlookSyncConfig).toMatchObject({
+      mode: 'both',
+      targetEmail: 'max@firma.de',
+      feedId: 'feed-1',
+      debounceMinutes: 10,
+      intervalHours: 24,
+      categoryColor: 'preset8',
+    })
+
+    // Non-manual mode requires valid targetEmail
+    expect(parsePreferences({
+      outlookSyncConfig: { mode: 'on_change', targetEmail: '', feedId: 'main', debounceMinutes: 10, intervalHours: 24 },
+    })).toBeNull()
+
+    // Manual mode allows empty targetEmail
+    expect(parsePreferences({
+      outlookSyncConfig: { mode: 'manual', targetEmail: '', feedId: 'main', debounceMinutes: 10, intervalHours: 24 },
+    })?.outlookSyncConfig?.mode).toBe('manual')
+
+    expect(parsePreferences({
+      outlookSyncConfig: { mode: 'hourly', targetEmail: 'a@b.de', feedId: 'main', debounceMinutes: 10, intervalHours: 24 },
+    })).toBeNull()
+  })
 })

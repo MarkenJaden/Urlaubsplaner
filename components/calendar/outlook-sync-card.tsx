@@ -29,6 +29,8 @@ import type {
   CalendarBusyStatus,
   CalendarFeedSubscription,
   CalendarSensitivity,
+  OutlookSyncScheduleConfig,
+  OutlookSyncTriggerMode,
   PreferencesPatch,
   UserPreferences,
   UserProfile,
@@ -76,18 +78,30 @@ export function OutlookSyncCard({
   const [copiedRss, setCopiedRss] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
   const [smtpReady, setSmtpReady] = useState<boolean | null>(null)
-  const [workEmail, setWorkEmail] = useState('')
+  const storedSchedule = prefs.outlookSyncConfig
+  const [workEmail, setWorkEmail] = useState(storedSchedule?.targetEmail ?? '')
+  const [scheduleMode, setScheduleMode] = useState<OutlookSyncTriggerMode>(storedSchedule?.mode ?? 'manual')
+  const [debounceMinutes, setDebounceMinutes] = useState<number>(storedSchedule?.debounceMinutes ?? 10)
+  const [emailIntervalHours, setEmailIntervalHours] = useState<number>(storedSchedule?.intervalHours ?? 24)
+  const [onlyIfChangedOnPeriodic, setOnlyIfChangedOnPeriodic] = useState<boolean>(
+    storedSchedule?.onlyIfChangedOnPeriodic ?? true,
+  )
+  const [savedSchedule, setSavedSchedule] = useState<OutlookSyncScheduleConfig | null>(storedSchedule ?? null)
+  const [savingSchedule, setSavingSchedule] = useState(false)
+  const [scheduleSuccess, setScheduleSuccess] = useState('')
   const [sendingEmail, setSendingEmail] = useState(false)
   const [emailSuccess, setEmailSuccess] = useState('')
 
   // Power Automate flow options
-  const [ensureCategories, setEnsureCategories] = useState(true)
-  const [categoryColor, setCategoryColor] = useState('preset7')
-  const [reminder, setReminder] = useState(false)
-  const [syncNotes, setSyncNotes] = useState(false)
+  const [ensureCategories, setEnsureCategories] = useState(storedSchedule?.ensureCategories ?? true)
+  const [categoryColor, setCategoryColor] = useState(storedSchedule?.categoryColor ?? 'preset7')
+  const [reminder, setReminder] = useState(storedSchedule?.reminder ?? false)
+  const [syncNotes, setSyncNotes] = useState(storedSchedule?.includeNotes ?? false)
   const [deleteEmailAfterSync, setDeleteEmailAfterSync] = useState(true)
   const [intervalHours, setIntervalHours] = useState<IntervalHours>(6)
-  const [dateWindow, setDateWindow] = useState<DateWindowPreset>('default')
+  const [dateWindow, setDateWindow] = useState<DateWindowPreset>(
+    storedSchedule?.pastDays === 'all' ? 'all' : storedSchedule?.pastDays === 0 ? 'future' : 'default',
+  )
   const [flowDisplayName, setFlowDisplayName] = useState('Urlaubsplaner → Outlook Kalender Sync')
   const [customBaseUrl, setCustomBaseUrl] = useState('')
   const [showServerUrlField, setShowServerUrlField] = useState(false)
@@ -100,6 +114,15 @@ export function OutlookSyncCard({
       .then(data => {
         if (!cancelled && data && typeof data.smtpReady === 'boolean') {
           setSmtpReady(data.smtpReady)
+          if (data.config) {
+            const cfg = data.config as OutlookSyncScheduleConfig
+            setSavedSchedule(cfg)
+            if (cfg.targetEmail) setWorkEmail(cfg.targetEmail)
+            setScheduleMode(cfg.mode)
+            setDebounceMinutes(cfg.debounceMinutes)
+            setEmailIntervalHours(cfg.intervalHours)
+            setOnlyIfChangedOnPeriodic(cfg.onlyIfChangedOnPeriodic ?? true)
+          }
         }
       })
       .catch(() => undefined)
@@ -307,6 +330,7 @@ export function OutlookSyncCard({
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || t('Sync-E-Mail konnte nicht gesendet werden.', 'Could not send sync email.'))
+      if (data.config) setSavedSchedule(data.config)
       setEmailSuccess(
         t(
           `Sync-E-Mail mit ${data.eventCount} Termin(en) an ${data.sentTo} gesendet! Power Automate aktualisiert deinen Outlook-Kalender in Kürze.`,
@@ -317,6 +341,47 @@ export function OutlookSyncCard({
       setError(err instanceof Error ? err.message : t('Versand fehlgeschlagen.', 'Failed to send.'))
     } finally {
       setSendingEmail(false)
+    }
+  }
+
+  async function handleSaveSchedule() {
+    setSavingSchedule(true)
+    setError('')
+    setScheduleSuccess('')
+    try {
+      const configPayload: OutlookSyncScheduleConfig = {
+        mode: scheduleMode,
+        targetEmail: workEmail.trim(),
+        feedId: selectedTarget,
+        debounceMinutes,
+        intervalHours: emailIntervalHours,
+        onlyIfChangedOnPeriodic,
+        ensureCategories,
+        categoryColor,
+        reminder,
+        includeNotes: syncNotes,
+        pastDays: dateWindow === 'future' ? 0 : dateWindow === 'all' ? 'all' : 60,
+        futureDays: dateWindow === 'all' ? 'all' : 730,
+      }
+      const res = await fetch('/api/calendar/outlook-sync-email', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: configPayload }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || t('Zeitplan konnte nicht gespeichert werden.', 'Could not save sync schedule.'))
+      if (data.config) setSavedSchedule(data.config)
+      await queryClient.invalidateQueries({ queryKey: ['profile'] })
+      setScheduleSuccess(
+        scheduleMode === 'manual'
+          ? t('Sync-Einstellung gespeichert (nur manueller Versand).', 'Sync setting saved (manual send only).')
+          : t('Automatischer Outlook-Sync-Zeitplan gespeichert und aktiviert!', 'Automatic Outlook sync schedule saved and enabled!'),
+      )
+      setTimeout(() => setScheduleSuccess(''), 4000)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('Speichern fehlgeschlagen.', 'Failed to save.'))
+    } finally {
+      setSavingSchedule(false)
     }
   }
 
@@ -659,24 +724,129 @@ export function OutlookSyncCard({
                   <span>{t('Sync auslösen (Urlaubsstand an Arbeits-Outlook senden)', 'Trigger sync (send vacation plan to work Outlook)')}</span>
                 </div>
                 {smtpReady ? (
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="email"
-                      value={workEmail}
-                      onChange={e => setWorkEmail(e.target.value)}
-                      placeholder={t('dein.name@firma.de', 'your.name@company.com')}
-                      className="min-h-8 flex-1 rounded-lg border bg-background px-2.5 text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={sendingEmail || !workEmail.trim()}
-                      onClick={() => void handleSendSyncEmail()}
-                      className="h-8 text-xs shrink-0"
-                    >
-                      <Send className="h-3.5 w-3.5 mr-1.5" />
-                      {sendingEmail ? t('Wird gesendet…', 'Sending…') : t('Jetzt an Outlook senden', 'Send to Outlook now')}
-                    </Button>
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="email"
+                        value={workEmail}
+                        onChange={e => setWorkEmail(e.target.value)}
+                        placeholder={t('dein.name@firma.de', 'your.name@company.com')}
+                        className="min-h-8 flex-1 rounded-lg border bg-background px-2.5 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={sendingEmail || !workEmail.trim()}
+                        onClick={() => void handleSendSyncEmail()}
+                        className="h-8 text-xs shrink-0"
+                      >
+                        <Send className="h-3.5 w-3.5 mr-1.5" />
+                        {sendingEmail ? t('Wird gesendet…', 'Sending…') : t('Jetzt an Outlook senden', 'Send to Outlook now')}
+                      </Button>
+                    </div>
+
+                    <div className="space-y-2 border-t pt-2.5">
+                      <div className="font-medium text-foreground">
+                        {t('Automatischer Versand (Zeitplan & Änderungs-Erkennung)', 'Automatic sending (schedule & change detection)')}
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label className="space-y-1 sm:col-span-2">
+                          <span className="text-[11px] font-medium text-muted-foreground block">
+                            {t('Wann soll automatisch synchronisiert werden?', 'When should sync emails be sent automatically?')}
+                          </span>
+                          <select
+                            value={scheduleMode}
+                            onChange={e => setScheduleMode(e.target.value as OutlookSyncTriggerMode)}
+                            className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
+                          >
+                            <option value="manual">{t('Nur manuell (per Klick)', 'Manual only (by click)')}</option>
+                            <option value="on_change">{t('Nach jeder Änderung (mit Sammel-Verzögerung)', 'After every change (with batching delay)')}</option>
+                            <option value="periodic">{t('Regelmäßig in festen Zeitabständen', 'Periodically at fixed intervals')}</option>
+                            <option value="both">{t('Beides: Nach Änderungen (verzögert) + Regelmäßig', 'Both: After changes (delayed) + Periodic')}</option>
+                          </select>
+                        </label>
+
+                        {(scheduleMode === 'on_change' || scheduleMode === 'both') && (
+                          <label className="space-y-1">
+                            <span className="text-[11px] font-medium text-muted-foreground block">
+                              {t('Wartezeit nach letzter Änderung', 'Delay after last change')}
+                            </span>
+                            <select
+                              value={debounceMinutes}
+                              onChange={e => setDebounceMinutes(Number(e.target.value))}
+                              className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
+                            >
+                              <option value={0}>{t('Sofort (0 Min.)', 'Immediately (0 min)')}</option>
+                              <option value={2}>{t('2 Minuten (kurzes Sammeln)', '2 minutes')}</option>
+                              <option value={5}>{t('5 Minuten', '5 minutes')}</option>
+                              <option value={10}>{t('10 Minuten (Empfohlen)', '10 minutes (recommended)')}</option>
+                              <option value={30}>{t('30 Minuten', '30 minutes')}</option>
+                            </select>
+                          </label>
+                        )}
+
+                        {(scheduleMode === 'periodic' || scheduleMode === 'both') && (
+                          <label className="space-y-1">
+                            <span className="text-[11px] font-medium text-muted-foreground block">
+                              {t('Regelmäßiger Rhythmus', 'Periodic interval')}
+                            </span>
+                            <select
+                              value={emailIntervalHours}
+                              onChange={e => setEmailIntervalHours(Number(e.target.value))}
+                              className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
+                            >
+                              <option value={6}>{t('Alle 6 Stunden', 'Every 6 hours')}</option>
+                              <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
+                              <option value={24}>{t('Täglich (alle 24 Std.)', 'Daily (every 24h)')}</option>
+                              <option value={168}>{t('Wöchentlich (alle 7 Tage)', 'Weekly (every 7 days)')}</option>
+                            </select>
+                          </label>
+                        )}
+
+                        {(scheduleMode === 'periodic' || scheduleMode === 'both') && (
+                          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1 sm:col-span-2">
+                            <span className="text-[11px]">{t('Im Rhythmus nur senden, wenn sich seit dem letzten Sync etwas geändert hat', 'Only send on periodic ticks if something changed since last sync')}</span>
+                            <Switch checked={onlyIfChangedOnPeriodic} onCheckedChange={setOnlyIfChangedOnPeriodic} />
+                          </label>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={savingSchedule || (scheduleMode !== 'manual' && !workEmail.trim())}
+                          onClick={() => void handleSaveSchedule()}
+                          className="h-8 text-xs"
+                        >
+                          {savingSchedule ? t('Speichert…', 'Saving…') : t('Auto-Sync-Zeitplan speichern', 'Save auto-sync schedule')}
+                        </Button>
+
+                        {savedSchedule && (
+                          <span className="text-[11px] text-muted-foreground">
+                            {savedSchedule.pendingSince
+                              ? t('Änderungen vorgemerkt – automatischer Versand folgt in Kürze.', 'Changes queued — automatic send scheduled.')
+                              : savedSchedule.nextRunAt
+                                ? `${t('Nächster Sync:', 'Next sync:')} ${new Date(savedSchedule.nextRunAt).toLocaleString(language === 'en' ? 'en-US' : 'de-DE')}`
+                                : savedSchedule.lastSentAt
+                                  ? `${t('Zuletzt gesendet:', 'Last sent:')} ${new Date(savedSchedule.lastSentAt).toLocaleString(language === 'en' ? 'en-US' : 'de-DE')}`
+                                  : ''}
+                          </span>
+                        )}
+                      </div>
+
+                      {savedSchedule?.lastError && (
+                        <p className="text-[11px] text-destructive">
+                          {t('Letzter Versandfehler:', 'Last send error:')} {savedSchedule.lastError}
+                        </p>
+                      )}
+                      {scheduleSuccess && (
+                        <p role="status" className="rounded border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                          {scheduleSuccess}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <p className="text-[11px] text-muted-foreground">

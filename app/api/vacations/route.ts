@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { parseEntry } from '@/lib/preferences'
 import { jsonError, readJson, validOrigin } from '@/lib/request'
 import { publishPlanUpdate } from '@/lib/realtime-hub'
+import { markOutlookSyncDirty } from '@/lib/outlook-sync-scheduler'
 
 export async function GET(request: Request) {
   const session = await auth()
@@ -61,6 +62,7 @@ export async function POST(request: Request) {
   })
 
   publishPlanUpdate({ userId: user.id })
+  void markOutlookSyncDirty(user.id)
   return NextResponse.json(entry)
 }
 
@@ -107,6 +109,7 @@ export async function PATCH(request: Request) {
   })
 
   publishPlanUpdate({ userId: user.id })
+  void markOutlookSyncDirty(user.id)
   return NextResponse.json({ updated: count }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -117,5 +120,6 @@ export async function DELETE(request: Request) {
   if (!session?.user?.id) return jsonError('Unauthorized', 401)
   const { count } = await prisma.vacationEntry.deleteMany({ where: { userId: session.user.id } })
   publishPlanUpdate({ userId: session.user.id })
+  void markOutlookSyncDirty(session.user.id)
   return NextResponse.json({ deleted: count }, { headers: { 'Cache-Control': 'no-store' } })
 }

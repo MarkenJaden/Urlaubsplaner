@@ -1,4 +1,15 @@
-import type { ApprovalSheetConfig, CalendarBusyStatus, CalendarSensitivity, CalendarViewMode, EntryType, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
+import type {
+  ApprovalSheetConfig,
+  CalendarBusyStatus,
+  CalendarSensitivity,
+  CalendarViewMode,
+  EntryType,
+  OutlookSyncScheduleConfig,
+  OutlookSyncTriggerMode,
+  PreferencesPatch,
+  SharedPlanOverlay,
+  UserPreferences,
+} from '@/types'
 import { DEFAULT_COUNTRY, isCountryCode, isRegionCode } from './holiday-regions'
 import { isValidLanguage } from './i18n'
 
@@ -39,6 +50,94 @@ export function parseCustomSummary(raw: unknown): string | null {
   const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim()
   if (cleaned.length > 80) return null
   return cleaned
+}
+
+const VALID_SYNC_MODES = new Set<OutlookSyncTriggerMode>(['manual', 'on_change', 'periodic', 'both'])
+
+function parseSyncWindow(raw: unknown, fallback: number): number | 'all' | null {
+  if (raw === undefined) return fallback
+  if (raw === 'all') return 'all'
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 3650) return raw
+  return null
+}
+
+function parseOptionalIsoDate(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined
+  if (raw === null || raw === '') return null
+  if (typeof raw !== 'string' || raw.length > 64) return undefined
+  const ms = new Date(raw).getTime()
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined
+}
+
+export function parseOutlookSyncConfig(raw: unknown): OutlookSyncScheduleConfig | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const obj = raw as Record<string, unknown>
+
+  if (!VALID_SYNC_MODES.has(obj.mode as OutlookSyncTriggerMode)) return null
+  const mode = obj.mode as OutlookSyncTriggerMode
+
+  const targetEmail = typeof obj.targetEmail === 'string' ? obj.targetEmail.trim() : ''
+  if (targetEmail.length > 254) return null
+  if (targetEmail !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) return null
+  if (mode !== 'manual' && targetEmail === '') return null
+
+  const feedId = typeof obj.feedId === 'string' && obj.feedId.trim() ? obj.feedId.trim() : 'main'
+  if (feedId.length > 80) return null
+
+  const debounceMinutes = obj.debounceMinutes === undefined ? 10 : obj.debounceMinutes
+  if (typeof debounceMinutes !== 'number' || !Number.isInteger(debounceMinutes) || debounceMinutes < 0 || debounceMinutes > 1440) {
+    return null
+  }
+
+  const intervalHours = obj.intervalHours === undefined ? 24 : obj.intervalHours
+  if (typeof intervalHours !== 'number' || !Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 720) {
+    return null
+  }
+
+  const pastDays = parseSyncWindow(obj.pastDays, 60)
+  const futureDays = parseSyncWindow(obj.futureDays, 730)
+  if (pastDays === null || futureDays === null) return null
+
+  const categoryColor =
+    typeof obj.categoryColor === 'string' && /^preset(?:[0-9]|1[0-9]|2[0-4])$/i.test(obj.categoryColor.trim())
+      ? obj.categoryColor.trim().toLowerCase()
+      : 'preset7'
+
+  const pendingSince = parseOptionalIsoDate(obj.pendingSince)
+  const nextRunAt = parseOptionalIsoDate(obj.nextRunAt)
+  const lastSentAt = parseOptionalIsoDate(obj.lastSentAt)
+  const lastSentHash =
+    typeof obj.lastSentHash === 'string' && obj.lastSentHash.length <= 128
+      ? obj.lastSentHash
+      : obj.lastSentHash === null
+        ? null
+        : undefined
+  const lastError =
+    typeof obj.lastError === 'string' && obj.lastError.length <= 500
+      ? obj.lastError
+      : obj.lastError === null
+        ? null
+        : undefined
+
+  return {
+    mode,
+    targetEmail,
+    feedId,
+    debounceMinutes,
+    intervalHours,
+    onlyIfChangedOnPeriodic: obj.onlyIfChangedOnPeriodic !== undefined ? Boolean(obj.onlyIfChangedOnPeriodic) : true,
+    ensureCategories: obj.ensureCategories !== undefined ? Boolean(obj.ensureCategories) : true,
+    categoryColor,
+    reminder: Boolean(obj.reminder),
+    includeNotes: Boolean(obj.includeNotes),
+    pastDays,
+    futureDays,
+    ...(pendingSince !== undefined ? { pendingSince } : {}),
+    ...(nextRunAt !== undefined ? { nextRunAt } : {}),
+    ...(lastSentAt !== undefined ? { lastSentAt } : {}),
+    ...(lastSentHash !== undefined ? { lastSentHash } : {}),
+    ...(lastError !== undefined ? { lastError } : {}),
+  }
 }
 
 export function serializeCalendarFeed<
@@ -101,6 +200,7 @@ const clearableKeys = new Set([
   'feedBusyStatus',
   'feedSensitivity',
   'feedCategories',
+  'outlookSyncConfig',
 ])
 
 function validBudget(value: unknown, max = 366): value is number {
@@ -310,6 +410,12 @@ export function parsePreferences(input: unknown): PreferencesPatch | null {
     }
     else if (key === 'feedSensitivity') {
       if (!isValidSensitivity(value)) return null
+    }
+    else if (key === 'outlookSyncConfig') {
+      const parsedSync = parseOutlookSyncConfig(value)
+      if (!parsedSync) return null
+      result[key] = parsedSync
+      continue
     }
     else if (key === 'compareSubdivisions') {
       if (!Array.isArray(value) || value.length > 100 || value.some(code => !isRegionCode(code))) return null

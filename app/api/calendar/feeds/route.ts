@@ -11,6 +11,7 @@ import {
   serializeCalendarFeed,
 } from '@/lib/preferences'
 import { jsonError, readJson, validOrigin } from '@/lib/request'
+import { markOutlookSyncDirty } from '@/lib/outlook-sync-scheduler'
 
 export async function GET() {
   const session = await auth()
@@ -189,6 +190,7 @@ export async function PATCH(request: Request) {
     data,
   })
 
+  void markOutlookSyncDirty(session.user.id, feed.id)
   return NextResponse.json({ feed: serializeCalendarFeed(feed) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 

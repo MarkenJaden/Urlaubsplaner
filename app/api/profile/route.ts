@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { mergePreferences, parsePreferences, serializeCalendarFeed } from '@/lib/preferences'
 import { jsonError, readJson, validOrigin } from '@/lib/request'
 import { publishPlanUpdate } from '@/lib/realtime-hub'
+import { markOutlookSyncDirty } from '@/lib/outlook-sync-scheduler'
 import { stripOwnShareOverlays } from '@/lib/user'
 import type { UserPreferences } from '@/types'
 
@@ -76,5 +77,18 @@ export async function PATCH(request: Request) {
     return cleanedPrefs
   })
   publishPlanUpdate({ userId: session.user.id })
+  if (
+    patch.feedIncludeVacations !== undefined ||
+    patch.feedIncludeGleittage !== undefined ||
+    patch.feedIncludeSpecial !== undefined ||
+    patch.feedIncludeNotes !== undefined ||
+    patch.feedIncludeVacationTitles !== undefined ||
+    patch.feedCustomSummary !== undefined ||
+    patch.feedCategories !== undefined ||
+    patch.feedBusyStatus !== undefined ||
+    patch.feedSensitivity !== undefined
+  ) {
+    void markOutlookSyncDirty(session.user.id, 'main')
+  }
   return NextResponse.json({ preferences }, { headers: { 'Cache-Control': 'no-store' } })
 }

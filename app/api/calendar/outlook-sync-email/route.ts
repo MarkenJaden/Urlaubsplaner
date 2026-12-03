@@ -1,16 +1,31 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { isSmtpReady, sendOutlookSyncEmail } from '@/lib/mail'
-import { resolveCalendarFeed } from '@/lib/calendar-feed-resolver'
-import { createOutlookSyncItems, createOutlookSyncJson, normalizeOutlookColorPreset } from '@/lib/outlook-sync'
+import { isSmtpReady } from '@/lib/mail'
+import {
+  computeNextPeriodicRunAt,
+  ensureOutlookSyncSchedulerStarted,
+  sendOutlookSyncForUser,
+} from '@/lib/outlook-sync-scheduler'
+import { parseOutlookSyncConfig } from '@/lib/preferences'
 import { jsonError, readJson, validOrigin } from '@/lib/request'
+import type { OutlookSyncScheduleConfig, UserPreferences } from '@/types'
 
 export async function GET() {
   const session = await auth()
   if (!session?.user?.id) return jsonError('Nicht angemeldet.', 401)
-  const smtpReady = await isSmtpReady()
-  return NextResponse.json({ smtpReady }, { headers: { 'Cache-Control': 'no-store' } })
+  const [smtpReady, user] = await Promise.all([
+    isSmtpReady(),
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { preferences: true },
+    }),
+  ])
+  const prefs = (user?.preferences ?? {}) as UserPreferences
+  return NextResponse.json(
+    { smtpReady, config: prefs.outlookSyncConfig ?? null },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }
 
 function parseWindowVal(raw: unknown, fallback: number): number | 'all' {
@@ -24,84 +39,92 @@ export async function POST(request: Request) {
   const session = await auth()
   if (!session?.user?.id) return jsonError('Nicht angemeldet.', 401)
 
-  if (!(await isSmtpReady())) {
-    return jsonError('E-Mail-Versand (SMTP) ist auf diesem Server nicht aktiviert.', 503)
-  }
-
   const body = await readJson(request)
   if (!body) return jsonError('Ungültige Anfrage.', 400)
 
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: session.user.id },
-    select: { id: true, email: true, calendarToken: true },
-  })
-
-  const rawEmail = typeof body.toEmail === 'string' ? body.toEmail.trim() : (user.email ?? '')
-  if (!rawEmail || rawEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
-    return jsonError('Bitte gib eine gültige Arbeits-E-Mail-Adresse an.', 400)
-  }
-
-  let token = user.calendarToken
-  const feedId = typeof body.feedId === 'string' ? body.feedId.trim() : ''
-  if (feedId && feedId !== 'main') {
-    const feed = await prisma.calendarFeed.findFirst({
-      where: { id: feedId, userId: user.id },
-      select: { token: true },
-    })
-    if (!feed) return jsonError('Kalender-Abo nicht gefunden.', 404)
-    token = feed.token
-  }
-
-  const searchParams = new URLSearchParams({
-    public: '0',
-    school: '0',
-    bridge: '0',
-    shared: '0',
-    notes: body.includeNotes === true ? '1' : '0',
-  })
-
-  const resolved = await resolveCalendarFeed(token, searchParams, {
-    busyStatus: 'oof',
-    sensitivity: 'normal',
-  })
-  if (!resolved.ok) {
-    return jsonError(resolved.message, resolved.status)
-  }
-
-  const syncParams = {
-    feedName: resolved.calendarName,
-    syncScope: resolved.syncScope,
-    entries: resolved.entries,
-    calendarOptions: resolved.calendarOptions,
+  const result = await sendOutlookSyncForUser({
+    userId: session.user.id,
+    feedId: typeof body.feedId === 'string' ? body.feedId : undefined,
+    toEmail: typeof body.toEmail === 'string' ? body.toEmail : undefined,
     ensureCategories: body.ensureCategories !== false,
-    categoryColorPreset: normalizeOutlookColorPreset(
-      typeof body.categoryColor === 'string' ? body.categoryColor : null,
-    ),
-    isReminderOn: body.reminder === true,
+    categoryColor: typeof body.categoryColor === 'string' ? body.categoryColor : undefined,
+    reminder: body.reminder === true,
+    includeNotes: body.includeNotes === true,
     pastDays: parseWindowVal(body.pastDays, 60),
     futureDays: parseWindowVal(body.futureDays, 730),
-  }
+  })
 
-  const items = createOutlookSyncItems(syncParams)
-  const jsonContent = createOutlookSyncJson(syncParams)
-
-  try {
-    await sendOutlookSyncEmail({
-      to: rawEmail,
-      feedName: resolved.calendarName,
-      jsonContent,
-      eventCount: items.events.length,
-      categories: items.config.categories,
-    })
-  } catch (err) {
-    return jsonError(
-      err instanceof Error ? err.message : 'Sync-E-Mail konnte nicht gesendet werden.',
-      502,
-    )
+  if (!result.ok) {
+    return jsonError(result.message, result.status)
   }
 
   return NextResponse.json(
-    { ok: true, sentTo: rawEmail, eventCount: items.events.length },
+    {
+      ok: true,
+      sentTo: result.sentTo,
+      eventCount: result.eventCount,
+      config: result.config,
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
+}
+
+export async function PUT(request: Request) {
+  if (!validOrigin(request)) return jsonError('Ungültige Anfrage.', 403)
+  const session = await auth()
+  if (!session?.user?.id) return jsonError('Nicht angemeldet.', 401)
+
+  const body = await readJson(request)
+  const parsed = parseOutlookSyncConfig(body?.config)
+  if (!parsed) {
+    return jsonError('Ungültige Sync-Zeitplan-Einstellungen. Für automatischen Versand ist eine gültige E-Mail-Adresse erforderlich.', 400)
+  }
+
+  const now = new Date()
+  const saved = await prisma.$transaction(async tx => {
+    const rows = await tx.$queryRaw<Array<{ preferences: UserPreferences }>>`
+      SELECT "preferences" FROM "User" WHERE "id" = ${session.user.id} FOR UPDATE
+    `
+    if (!rows[0]) throw new Error('User no longer exists')
+    const currentPrefs = (rows[0].preferences ?? {}) as UserPreferences
+    const prevCfg = currentPrefs.outlookSyncConfig
+
+    let nextRunAt: string | null = null
+    if (parsed.mode === 'periodic' || parsed.mode === 'both') {
+      nextRunAt = computeNextPeriodicRunAt(parsed.intervalHours, now)
+      if (parsed.mode === 'both' && prevCfg?.pendingSince && prevCfg.nextRunAt && prevCfg.nextRunAt < nextRunAt) {
+        nextRunAt = prevCfg.nextRunAt
+      }
+    } else if (parsed.mode === 'on_change' && prevCfg?.pendingSince) {
+      nextRunAt = new Date(now.getTime() + parsed.debounceMinutes * 60_000).toISOString()
+    }
+
+    const nextConfig: OutlookSyncScheduleConfig = {
+      ...parsed,
+      pendingSince: parsed.mode === 'on_change' || parsed.mode === 'both' ? (prevCfg?.pendingSince ?? null) : null,
+      nextRunAt,
+      lastSentAt: prevCfg?.lastSentAt ?? null,
+      lastSentHash: prevCfg?.lastSentHash ?? null,
+      lastError: null,
+    }
+
+    const nextPrefs: UserPreferences = {
+      ...currentPrefs,
+      outlookSyncConfig: nextConfig,
+    }
+    await tx.user.update({
+      where: { id: session.user.id },
+      data: { preferences: nextPrefs as object },
+    })
+    return nextConfig
+  })
+
+  if (saved.mode !== 'manual') {
+    ensureOutlookSyncSchedulerStarted()
+  }
+
+  return NextResponse.json(
+    { ok: true, config: saved },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }

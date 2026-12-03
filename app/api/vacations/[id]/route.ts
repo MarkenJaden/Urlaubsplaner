@@ -4,6 +4,7 @@ import { getUserFromSession } from '@/lib/user'
 import { NextResponse } from 'next/server'
 import { validOrigin, jsonError } from '@/lib/request'
 import { publishPlanUpdate } from '@/lib/realtime-hub'
+import { markOutlookSyncDirty } from '@/lib/outlook-sync-scheduler'
 
 export async function DELETE(
   request: Request,
@@ -26,5 +27,6 @@ export async function DELETE(
 
   await prisma.vacationEntry.delete({ where: { id } })
   publishPlanUpdate({ userId: user.id })
+  void markOutlookSyncDirty(user.id)
   return NextResponse.json({ success: true })
 }

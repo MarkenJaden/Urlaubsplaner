@@ -2,6 +2,27 @@ export type EntryType = 'vacation' | 'gleittag' | 'special' | 'note'
 
 export type CalendarBusyStatus = 'oof' | 'busy' | 'free' | 'tentative' | 'workingElsewhere'
 export type CalendarSensitivity = 'normal' | 'private'
+export type OutlookSyncTriggerMode = 'manual' | 'on_change' | 'periodic' | 'both'
+
+export interface OutlookSyncScheduleConfig {
+  mode: OutlookSyncTriggerMode
+  targetEmail: string
+  feedId: string
+  debounceMinutes: number
+  intervalHours: number
+  onlyIfChangedOnPeriodic?: boolean
+  ensureCategories?: boolean
+  categoryColor?: string
+  reminder?: boolean
+  includeNotes?: boolean
+  pastDays?: number | 'all'
+  futureDays?: number | 'all'
+  pendingSince?: string | null
+  nextRunAt?: string | null
+  lastSentAt?: string | null
+  lastSentHash?: string | null
+  lastError?: string | null
+}
 
 export interface VacationEntry {
   id: string
@@ -133,6 +154,7 @@ export interface UserPreferences extends Partial<Omit<LocalConfig, 'entries'>> {
   feedIncludeBridgeDays?: boolean
   feedIncludeSharedOverlays?: boolean
   feedSharedOverlayIds?: string[]
+  outlookSyncConfig?: OutlookSyncScheduleConfig
   /** Legacy single budget; vacationDaysPerYear takes precedence. */
   vacationDays?: number
 }
