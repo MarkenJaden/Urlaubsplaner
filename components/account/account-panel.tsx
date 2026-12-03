@@ -399,6 +399,8 @@ export function AccountPanel({
         </p>
       )}
 
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
+      <div className="space-y-5">
       {/* OAuth Account Linking Section */}
       <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
         <div>
@@ -684,7 +686,9 @@ export function AccountPanel({
           )}
         </div>
       </div>
+      </div>
 
+      <div className="space-y-4 rounded-xl border bg-muted/20 p-4">
       {recoveryKey ? (
         <div className="space-y-3">
           <p className="text-sm">
@@ -802,6 +806,8 @@ export function AccountPanel({
           )}
         </>
       )}
+      </div>
+      </div>
     </section>
   )
 }
