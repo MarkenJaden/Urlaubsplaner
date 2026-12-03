@@ -4,22 +4,15 @@ import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek,
   eachDayOfInterval, isSameMonth, format,
 } from 'date-fns'
-import { de } from 'date-fns/locale'
 import { DayCell } from './day-cell'
 import type { DayInfo, SharedDayItem, SuggestionPreviewDayInfo } from './day-cell'
 import type { VacationEntry, Holiday, EntryType } from '@/types'
 import type { BridgeDay } from '@/lib/bridge-days'
 import { DEFAULT_WORK_DAYS } from '@/lib/vacation-accounting'
+import { useLanguage } from '@/components/i18n/language-provider'
+import { WEEKDAY_SHORT } from '@/lib/i18n'
 
-const WEEKDAY_HEADER = [
-  { label: 'Mo', dow: 1 },
-  { label: 'Di', dow: 2 },
-  { label: 'Mi', dow: 3 },
-  { label: 'Do', dow: 4 },
-  { label: 'Fr', dow: 5 },
-  { label: 'Sa', dow: 6 },
-  { label: 'So', dow: 0 },
-] as const
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
 
 interface MonthGridProps {
   date: Date
@@ -57,13 +50,14 @@ export function MonthGrid({
   showBridgeDays, showOtherMonthDays, overBudgetDates,
   onToggle, onCellPointerDown, selectedType, onHover, onSelectDate,
 }: MonthGridProps) {
+  const { language, dateLocale, t } = useLanguage()
   const activeTodayKey = todayKey ?? format(new Date(), 'yyyy-MM-dd')
   const monthStart = startOfMonth(date)
   const monthEnd = endOfMonth(date)
   const calStart = startOfWeek(monthStart, { weekStartsOn: 1 })
   const calEnd = endOfWeek(monthEnd, { weekStartsOn: 1 })
   const days = eachDayOfInterval({ start: calStart, end: calEnd })
-  const monthName = format(date, 'MMMM yyyy', { locale: de })
+  const monthName = format(date, 'MMMM yyyy', { locale: dateLocale })
   const monthAnchorId = `month-${format(date, 'yyyy-MM')}`
   const activeWorkDays = workDays.length > 0 ? workDays : DEFAULT_WORK_DAYS
 
@@ -76,15 +70,16 @@ export function MonthGrid({
         {monthName}
       </h3>
       <div className="grid min-w-0 grid-cols-7 gap-1 sm:gap-0.5">
-        {WEEKDAY_HEADER.map(({ label, dow }) => {
+        {WEEKDAY_ORDER.map(dow => {
+          const label = WEEKDAY_SHORT[language][dow]
           const isOff = !activeWorkDays.includes(dow)
           return (
             <div
-              key={label}
+              key={dow}
               className={`py-0.5 text-center text-[11px] font-medium sm:text-[10px] ${
                 isOff ? 'text-muted-foreground/60 italic' : 'text-muted-foreground'
               }`}
-              title={isOff ? 'Arbeitsfreier Wochentag (Wochenende)' : 'Arbeitstag'}
+              title={isOff ? t('Arbeitsfreier Wochentag (Wochenende)', 'Non-working weekday (weekend)') : t('Arbeitstag', 'Workday')}
             >
               {label}
             </div>

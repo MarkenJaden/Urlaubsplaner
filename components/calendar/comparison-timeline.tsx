@@ -1,25 +1,18 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import {
-  eachDayOfInterval,
-  endOfMonth,
-  format,
-  parseISO,
-  startOfMonth,
-  differenceInCalendarDays,
-} from 'date-fns'
-import { de } from 'date-fns/locale'
+import { format, parseISO, startOfMonth, differenceInCalendarDays, eachDayOfInterval, endOfMonth } from 'date-fns'
 import { Users, Sun, GraduationCap, Sparkles, CheckCircle2, ChevronDown, ChevronUp, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { useLanguage } from '@/components/i18n/language-provider'
 import {
   DEFAULT_WORK_DAYS,
   holidayDateSet,
   isOffDayKey,
 } from '@/lib/vacation-accounting'
 import { localizedName } from '@/lib/holiday-regions'
-import type { EntryType, Holiday, SharedPlanOverlay, VacationEntry } from '@/types'
+import type { AppLanguage, EntryType, Holiday, SharedPlanOverlay, VacationEntry } from '@/types'
 
 interface ComparisonTimelineProps {
   year: number
@@ -46,11 +39,11 @@ interface DateWindow {
 
 type SchoolRowFilterMode = 'active_in_month' | 'own_vacation_overlap' | 'all' | 'density_only'
 
-function buildHolidayMap(holidays: Holiday[]): Map<string, string> {
+function buildHolidayMap(holidays: Holiday[], lang: AppLanguage): Map<string, string> {
   const map = new Map<string, string>()
   for (const h of holidays) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(h.startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(h.endDate)) continue
-    const name = localizedName(h.name)
+    const name = localizedName(h.name, '', lang)
     const span = eachDayOfInterval({ start: parseISO(h.startDate), end: parseISO(h.endDate) })
     for (const d of span) {
       map.set(format(d, 'yyyy-MM-dd'), name)
@@ -105,6 +98,7 @@ export function ComparisonTimeline({
   onToggle,
   onOpenSuggestions,
 }: ComparisonTimelineProps) {
+  const { language, dateLocale, t } = useLanguage()
   const [showAllCardBadges, setShowAllCardBadges] = useState(false)
   const [schoolRowMode, setSchoolRowMode] = useState<SchoolRowFilterMode>('active_in_month')
   const [expandedMonths, setExpandedMonths] = useState<Record<number, boolean>>({})
@@ -121,12 +115,12 @@ export function ComparisonTimeline({
   )
 
   const publicHolidayDates = useMemo(() => holidayDateSet(publicHolidays), [publicHolidays])
-  const publicHolidayNames = useMemo(() => buildHolidayMap(publicHolidays), [publicHolidays])
-  const homeSchoolMap = useMemo(() => buildHolidayMap(schoolHolidays), [schoolHolidays])
+  const publicHolidayNames = useMemo(() => buildHolidayMap(publicHolidays, language), [publicHolidays, language])
+  const homeSchoolMap = useMemo(() => buildHolidayMap(schoolHolidays, language), [schoolHolidays, language])
 
   const compareSchoolMaps = useMemo(
-    () => compareHolidays.map(list => buildHolidayMap(list)),
-    [compareHolidays],
+    () => compareHolidays.map(list => buildHolidayMap(list, language)),
+    [compareHolidays, language],
   )
 
   const ownEntryByDate = useMemo(() => {
@@ -221,7 +215,7 @@ export function ComparisonTimeline({
 
     if (homeSchoolMap.size > 0) {
       const stats = countStats(homeSchoolMap)
-      rows.push({ label: `${homeRegionLabel} (Eigene)`, isHome: true, map: homeSchoolMap, ...stats })
+      rows.push({ label: `${homeRegionLabel} (${t('Eigene', 'Own')})`, isHome: true, map: homeSchoolMap, ...stats })
     }
     for (let i = 0; i < compareSchoolMaps.length; i++) {
       const m = compareSchoolMaps[i]
@@ -269,32 +263,38 @@ export function ComparisonTimeline({
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground flex items-center gap-1.5">
               <Users className="h-4 w-4 text-teal-600" aria-hidden="true" />
-              Gemeinsame freie Fenster ({year})
+              {t(`Gemeinsame freie Fenster (${year})`, `Joint Free Windows (${year})`)}
             </h3>
             <Button size="sm" variant="outline" className="h-7 px-2 text-xs gap-1" onClick={onOpenSuggestions}>
               <Sparkles className="h-3 w-3 text-teal-600" />
-              Paar-Optimierer
+              {t('Paar-Optimierer', 'Partner Optimizer')}
             </Button>
           </div>
           {activeOverlays.length === 0 ? (
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Noch kein Partner- oder Team-Plan eingeblendet. Klicke oben auf <strong>„Teilen“</strong>, um den Link deines Partners einzufügen und sofort alle gemeinsamen freien Tage zu sehen.
+              {t(
+                'Noch kein Partner- oder Team-Plan eingeblendet. Klicke oben auf „Teilen“, um den Link deines Partners einzufügen und sofort alle gemeinsamen freien Tage zu sehen.',
+                'No partner or team plan overlaid yet. Click "Share" above to add a partner link and see all joint days off immediately.',
+              )}
             </p>
           ) : jointFreeWindows.length === 0 ? (
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Aktuell noch keine gemeinsamen Urlaubsblöcke (ab 3 Tagen) mit{' '}
-              <strong>{activeOverlays.map(o => o.label).join(', ')}</strong>. Starte den Paar-Optimierer für perfekte Überschneidungen!
+              {t('Aktuell noch keine gemeinsamen Urlaubsblöcke (ab 3 Tagen) mit', 'No joint leave windows (3+ days) yet with')}{' '}
+              <strong>{activeOverlays.map(o => o.label).join(', ')}</strong>. {t('Starte den Paar-Optimierer für perfekte Überschneidungen!', 'Run the Partner Optimizer to align your plans!')}
             </p>
           ) : (
             <div className="space-y-1.5">
               <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                {jointFreeWindows.length} gemeinsame Freizeit-Blöcke ({jointFreeWindows.reduce((s, w) => s + w.days, 0)} Tage gesamt):
+                {t(
+                  `${jointFreeWindows.length} gemeinsame Freizeit-Blöcke (${jointFreeWindows.reduce((s, w) => s + w.days, 0)} Tage gesamt):`,
+                  `${jointFreeWindows.length} joint free blocks (${jointFreeWindows.reduce((s, w) => s + w.days, 0)} days total):`,
+                )}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {jointFreeWindows.map((w, i) => (
                   <Badge key={i} variant="secondary" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 text-[11px]">
-                    {format(parseISO(w.startDate), 'dd.MM.')}–{format(parseISO(w.endDate), 'dd.MM.')} ({w.days}T)
+                    {format(parseISO(w.startDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })}–{format(parseISO(w.endDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })} ({w.days}{t('T', 'd')})
                   </Badge>
                 ))}
               </div>
@@ -307,23 +307,26 @@ export function ComparisonTimeline({
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground flex items-center gap-1.5">
               <Sun className="h-4 w-4 text-amber-500" aria-hidden="true" />
-              Nebensaison-Check (0 % Schulferien)
+              {t('Nebensaison-Check (0 % Schulferien)', 'Off-Peak Check (0% School Breaks)')}
             </h3>
-            <span className="text-[11px] text-muted-foreground">Apr–Okt {year}</span>
+            <span className="text-[11px] text-muted-foreground">{t(`Apr–Okt ${year}`, `Apr–Oct ${year}`)}</span>
           </div>
           {offPeakWindows.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              Wähle dein Bundesland (oder Vergleichsregionen in den Einstellungen), um schulferienfreie Reisezeiträume zu berechnen.
+              {t(
+                'Wähle dein Bundesland (oder Vergleichsregionen in den Einstellungen), um schulferienfreie Reisezeiträume zu berechnen.',
+                'Select your region (or comparison regions in Settings) to compute off-peak travel windows without school holidays.',
+              )}
             </p>
           ) : (
             <div className="space-y-1.5">
               <p className="text-xs text-muted-foreground">
-                Längste Zeiträume <strong>komplett ohne Schulferien</strong> in {allSchoolRegionRows.length === 1 ? homeRegionLabel : `allen ${allSchoolRegionRows.length} gewählten Regionen`}:
+                {t('Längste Zeiträume komplett ohne Schulferien in', 'Longest periods completely free of school holidays in')} {allSchoolRegionRows.length === 1 ? homeRegionLabel : t(`allen ${allSchoolRegionRows.length} gewählten Regionen`, `all ${allSchoolRegionRows.length} selected regions`)}:
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {offPeakWindows.map((w, i) => (
                   <Badge key={i} variant="outline" className="text-[11px] font-medium">
-                    {format(parseISO(w.startDate), 'dd.MM.')}–{format(parseISO(w.endDate), 'dd.MM.')} ({w.days} Tage)
+                    {format(parseISO(w.startDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })}–{format(parseISO(w.endDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })} ({w.days} {t('Tage', 'days')})
                   </Badge>
                 ))}
               </div>
@@ -336,13 +339,16 @@ export function ComparisonTimeline({
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground flex items-center gap-1.5">
               <GraduationCap className="h-4 w-4 text-sky-500" aria-hidden="true" />
-              Ferien-Vergleich &amp; Überschneidungen
+              {t('Ferien-Vergleich & Überschneidungen', 'School Holiday Comparison & Overlaps')}
             </h3>
-            <span className="text-[11px] text-muted-foreground">{allSchoolRegionRows.length} Region(en)</span>
+            <span className="text-[11px] text-muted-foreground">{allSchoolRegionRows.length} {t('Region(en)', 'region(s)')}</span>
           </div>
           {allSchoolRegionRows.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              Keine Schulferien geladen. Aktiviere „Schulferien“ oder wähle Vergleichs-Bundesländer in den Einstellungen.
+              {t(
+                'Keine Schulferien geladen. Aktiviere „Schulferien“ oder wähle Vergleichs-Bundesländer in den Einstellungen.',
+                'No school holidays loaded. Enable "School breaks" or select comparison regions in Settings.',
+              )}
             </p>
           ) : (
             <div className="space-y-2 text-xs">
@@ -350,7 +356,7 @@ export function ComparisonTimeline({
                 {visibleCardRows.map(r => (
                   <span key={r.label} className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5 text-[11px]">
                     <strong className="text-foreground">{r.label}:</strong>
-                    <span className="text-muted-foreground">{r.totalDays}T ({r.totalWeekdays} WT)</span>
+                    <span className="text-muted-foreground">{r.totalDays}{t('T', 'd')} ({r.totalWeekdays} {t('WT', 'WD')})</span>
                   </span>
                 ))}
                 {allSchoolRegionRows.length > 6 && (
@@ -361,11 +367,11 @@ export function ComparisonTimeline({
                   >
                     {showAllCardBadges ? (
                       <>
-                        <ChevronUp className="h-3 w-3" /> Weniger anzeigen
+                        <ChevronUp className="h-3 w-3" /> {t('Weniger anzeigen', 'Show less')}
                       </>
                     ) : (
                       <>
-                        <ChevronDown className="h-3 w-3" /> +{allSchoolRegionRows.length - 6} weitere Regionen
+                        <ChevronDown className="h-3 w-3" /> +{allSchoolRegionRows.length - 6} {t('weitere Regionen', 'more regions')}
                       </>
                     )}
                   </button>
@@ -373,9 +379,9 @@ export function ComparisonTimeline({
               </div>
               {schoolOverlapWindows.length > 0 && (
                 <p className="text-[11px] text-sky-700 dark:text-sky-300">
-                  <strong>Gemeinsame Schulferien aller {allSchoolRegionRows.length} Regionen:</strong>{' '}
+                  <strong>{t(`Gemeinsame Schulferien aller ${allSchoolRegionRows.length} Regionen:`, `Shared school holidays across all ${allSchoolRegionRows.length} regions:`)}</strong>{' '}
                   {schoolOverlapWindows
-                    .map(w => `${format(parseISO(w.startDate), 'dd.MM.')}–${format(parseISO(w.endDate), 'dd.MM.')} (${w.days}T)`)
+                    .map(w => `${format(parseISO(w.startDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })}–${format(parseISO(w.endDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })} (${w.days}${t('T', 'd')})`)
                     .join(' · ')}
                 </p>
               )}
@@ -389,10 +395,18 @@ export function ComparisonTimeline({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-2.5">
           <div>
             <h3 className="text-sm font-semibold text-foreground">
-              Jahres-Timeline {year}: Wer hat wann Urlaub &amp; Schulferien?
+              {t(`Jahres-Timeline ${year}: Wer hat wann Urlaub & Schulferien?`, `Year Timeline ${year}: Who is off & when are school breaks?`)}
             </h3>
             <p className="text-xs text-muted-foreground">
-              Klicke in der Zeile „Mein Plan“ auf einen Tag, um {selectedType === 'vacation' ? 'Urlaub' : selectedType === 'gleittag' ? 'Gleittage' : selectedType === 'special' ? 'Sonderurlaub' : 'Notizen'} direkt ein- oder auszutragen.
+              {t('Klicke in der Zeile „Mein Plan“ auf einen Tag, um', 'Click a day in the "My Plan" row to toggle')}{' '}
+              {selectedType === 'vacation'
+                ? t('Urlaub', 'vacation')
+                : selectedType === 'gleittag'
+                  ? t('Gleittage', 'flex days')
+                  : selectedType === 'special'
+                    ? t('Sonderurlaub', 'special leave')
+                    : t('Notizen', 'notes')}{' '}
+              {t('direkt ein- oder auszutragen.', 'directly.')}
             </p>
           </div>
 
@@ -400,14 +414,14 @@ export function ComparisonTimeline({
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="text-muted-foreground flex items-center gap-1">
                 <Layers className="h-3.5 w-3.5" />
-                Bundesländer-Zeilen ({allSchoolRegionRows.length}):
+                {t(`Bundesländer-Zeilen (${allSchoolRegionRows.length}):`, `Region rows (${allSchoolRegionRows.length}):`)}
               </span>
               <div className="inline-flex flex-wrap rounded-lg border bg-muted/40 p-0.5 gap-0.5">
                 {([
-                  { id: 'active_in_month', label: 'Nur mit Ferien im Monat' },
-                  { id: 'own_vacation_overlap', label: 'Nur bei meinem Urlaub' },
-                  { id: 'density_only', label: 'Kompakt (Dichte-Balken)' },
-                  { id: 'all', label: `Alle ${allSchoolRegionRows.length} einzeln` },
+                  { id: 'active_in_month', label: t('Nur mit Ferien im Monat', 'Active in month') },
+                  { id: 'own_vacation_overlap', label: t('Nur bei meinem Urlaub', 'During my leave only') },
+                  { id: 'density_only', label: t('Kompakt (Dichte-Balken)', 'Compact (density bar)') },
+                  { id: 'all', label: t(`Alle ${allSchoolRegionRows.length} einzeln`, `All ${allSchoolRegionRows.length} rows`) },
                 ] as const).map(opt => (
                   <button
                     key={opt.id}
@@ -429,17 +443,17 @@ export function ComparisonTimeline({
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-blue-600" /> Mein Urlaub</span>
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-purple-600" /> Gleittag</span>
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-500/60" /> Feiertag</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-blue-600" /> {t('Mein Urlaub', 'My vacation')}</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-purple-600" /> {t('Gleittag', 'Flex day')}</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-500/60" /> {t('Feiertag', 'Holiday')}</span>
             {activeOverlays.length > 0 && (
-              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" /> 🤝 Gemeinsam frei</span>
+              <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" /> 🤝 {t('Gemeinsam frei', 'Jointly off')}</span>
             )}
-            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-amber-400/75" /> Einzelne Schulferien</span>
+            <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-amber-400/75" /> {t('Einzelne Schulferien', 'School breaks')}</span>
           </div>
           {allSchoolRegionRows.length > 1 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-foreground">🌡️ Ferien-Dichte:</span>
+              <span className="font-medium text-foreground">🌡️ {t('Ferien-Dichte:', 'Break density:')}</span>
               <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-lime-400/80" /> 1–25%</span>
               <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-amber-400/85" /> 26–50%</span>
               <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-orange-500/85" /> 51–75%</span>
@@ -448,7 +462,7 @@ export function ComparisonTimeline({
           )}
         </div>
 
-        <p className="text-[11px] text-muted-foreground sm:hidden">← Monatszeilen horizontal wischen →</p>
+        <p className="text-[11px] text-muted-foreground sm:hidden">← {t('Monatszeilen horizontal wischen', 'Swipe month rows horizontally')} →</p>
         <div className="mobile-scroller space-y-3 overflow-x-auto pb-1">
           {months.map((monthDate, monthIdx) => {
             const daysInMonth = eachDayOfInterval({
@@ -456,7 +470,7 @@ export function ComparisonTimeline({
               end: endOfMonth(monthDate),
             })
             const monthDayKeys = daysInMonth.map(d => format(d, 'yyyy-MM-dd'))
-            const monthLabel = format(monthDate, 'MMMM', { locale: de })
+            const monthLabel = format(monthDate, 'MMMM', { locale: dateLocale })
 
             // Filter which individual school holiday rows to show in this month
             const activeInMonthRows = allSchoolRegionRows.filter(
@@ -521,7 +535,7 @@ export function ComparisonTimeline({
 
                 {/* Row 1: Own Plan */}
                 <div className="grid grid-cols-[7.25rem_1fr] sm:grid-cols-[11rem_1fr] items-center gap-1.5 sm:gap-2">
-                  <span className="sticky left-0 z-10 bg-card/95 pr-1 text-[11px] font-medium text-foreground truncate">Mein Plan</span>
+                  <span className="sticky left-0 z-10 bg-card/95 pr-1 text-[11px] font-medium text-foreground truncate">{t('Mein Plan', 'My Plan')}</span>
                   <div
                     className="grid gap-0.5"
                     style={{ gridTemplateColumns: `repeat(${daysInMonth.length}, minmax(0, 1fr))` }}
@@ -540,9 +554,9 @@ export function ComparisonTimeline({
                       else if (pubName) cellClass = 'bg-emerald-500/45 border border-emerald-500/70'
                       else if (isWknd) cellClass = 'bg-muted/60'
 
-                      const titleParts = [format(d, 'dd.MM.yyyy (EE)', { locale: de })]
-                      if (pubName) titleParts.push(`Feiertag: ${pubName}`)
-                      if (entry) titleParts.push(entry.type === 'vacation' ? (entry.title ? `Urlaub: ${entry.title}` : 'Urlaub') : entry.type === 'gleittag' ? (entry.title ? `Gleittag: ${entry.title}` : 'Gleittag') : entry.title || entry.type)
+                      const titleParts = [format(d, language === 'en' ? 'yyyy-MM-dd (EE)' : 'dd.MM.yyyy (EE)', { locale: dateLocale })]
+                      if (pubName) titleParts.push(`${t('Feiertag', 'Holiday')}: ${pubName}`)
+                      if (entry) titleParts.push(entry.type === 'vacation' ? (entry.title ? `${t('Urlaub', 'Vacation')}: ${entry.title}` : t('Urlaub', 'Vacation')) : entry.type === 'gleittag' ? (entry.title ? `${t('Gleittag', 'Flex day')}: ${entry.title}` : t('Gleittag', 'Flex day')) : entry.title || entry.type)
 
                       return (
                         <button
@@ -578,14 +592,14 @@ export function ComparisonTimeline({
                         return (
                           <div
                             key={k}
-                            title={`${overlay.label} (${format(d, 'dd.MM.')}): ${
+                            title={`${overlay.label} (${format(d, language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })}): ${
                               hasLeave
-                                ? 'Urlaub / Frei'
+                                ? t('Urlaub / Frei', 'Vacation / Off')
                                 : hasNote
-                                  ? `Notiz${pe?.title ? `: ${pe.title}` : ''}`
+                                  ? `${t('Notiz', 'Note')}${pe?.title ? `: ${pe.title}` : ''}`
                                   : isPartnerOffDay
-                                    ? 'Regulär frei'
-                                    : 'Arbeitstag'
+                                    ? t('Regulär frei', 'Regular off-day')
+                                    : t('Arbeitstag', 'Workday')
                             }`}
                             className={`h-3.5 rounded-xs flex items-center justify-center ${
                               hasLeave
@@ -622,7 +636,7 @@ export function ComparisonTimeline({
                 {overlayMaps.length > 0 && (
                   <div className="grid grid-cols-[7.25rem_1fr] sm:grid-cols-[11rem_1fr] items-center gap-1.5 sm:gap-2">
                     <span className="sticky left-0 z-10 bg-card/95 pr-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 truncate">
-                      🤝 Gemeinsam frei
+                      🤝 {t('Gemeinsam frei', 'Jointly off')}
                     </span>
                     <div
                       className="grid gap-0.5"
@@ -634,7 +648,7 @@ export function ComparisonTimeline({
                         return (
                           <div
                             key={k}
-                            title={bothFree ? `${format(d, 'dd.MM.yyyy')}: Gemeinsam frei!` : undefined}
+                            title={bothFree ? `${format(d, language === 'en' ? 'yyyy-MM-dd' : 'dd.MM.yyyy')}: ${t('Gemeinsam frei!', 'Jointly off!')}` : undefined}
                             className={`h-2.5 rounded-xs ${
                               bothFree ? 'bg-emerald-500 shadow-2xs' : 'bg-transparent'
                             }`}
@@ -650,9 +664,9 @@ export function ComparisonTimeline({
                   <div className="grid grid-cols-[7.25rem_1fr] sm:grid-cols-[11rem_1fr] items-center gap-1.5 sm:gap-2">
                     <span
                       className="sticky left-0 z-10 bg-card/95 pr-1 text-[10px] font-semibold text-amber-800 dark:text-amber-300 truncate"
-                      title={`Aggregierte Ferien-Auslastung über alle ${allSchoolRegionRows.length} ausgewählten Regionen`}
+                      title={t(`Aggregierte Ferien-Auslastung über alle ${allSchoolRegionRows.length} ausgewählten Regionen`, `Aggregated school break density across all ${allSchoolRegionRows.length} selected regions`)}
                     >
-                      🌡️ Ferien-Dichte ({allSchoolRegionRows.length} Reg.)
+                      🌡️ {t('Ferien-Dichte', 'Break density')} ({allSchoolRegionRows.length} {t('Reg.', 'reg.')})
                     </span>
                     <div
                       className="grid gap-0.5"
@@ -670,10 +684,11 @@ export function ComparisonTimeline({
                           else if (ratio <= 0.75) heatClass = 'bg-orange-500/85 dark:bg-orange-500/75'
                           else heatClass = 'bg-rose-500/90 dark:bg-rose-500/85'
                         }
+                        const dateStr = format(d, language === 'en' ? 'yyyy-MM-dd' : 'dd.MM.yyyy')
                         const tooltip =
                           count > 0
-                            ? `${format(d, 'dd.MM.yyyy')}: ${count}/${allSchoolRegionRows.length} Regionen in Ferien (${activeRegions.map(r => r.label.replace(' (Eigene)', '')).join(', ')})`
-                            : `${format(d, 'dd.MM.yyyy')}: 0/${allSchoolRegionRows.length} Regionen in Ferien`
+                            ? `${dateStr}: ${count}/${allSchoolRegionRows.length} ${t('Regionen in Ferien', 'regions on school break')} (${activeRegions.map(r => r.label.replace(/ \((Eigene|Own)\)$/, '')).join(', ')})`
+                            : `${dateStr}: 0/${allSchoolRegionRows.length} ${t('Regionen in Ferien', 'regions on school break')}`
                         return (
                           <div
                             key={k}
@@ -693,7 +708,7 @@ export function ComparisonTimeline({
                       className={`sticky left-0 z-10 bg-card/95 pr-1 text-[10px] truncate ${
                         regionRow.isHome ? 'font-semibold text-foreground' : 'text-muted-foreground'
                       }`}
-                      title={`Schulferien ${regionRow.label}`}
+                      title={`${t('Schulferien', 'School breaks')} ${regionRow.label}`}
                     >
                       🏫 {regionRow.label}
                     </span>
@@ -707,7 +722,7 @@ export function ComparisonTimeline({
                         return (
                           <div
                             key={k}
-                            title={holidayName ? `${regionRow.label}: ${holidayName} (${format(d, 'dd.MM.')})` : undefined}
+                            title={holidayName ? `${regionRow.label}: ${holidayName} (${format(d, language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })})` : undefined}
                             className={`h-2.5 rounded-xs ${
                               holidayName
                                 ? regionRow.isHome
@@ -734,11 +749,11 @@ export function ComparisonTimeline({
                     >
                       {expandedMonths[monthIdx] ? (
                         <>
-                          <ChevronUp className="h-3 w-3" /> Weniger Bundesländer in {monthLabel} zeigen
+                          <ChevronUp className="h-3 w-3" /> {t(`Weniger Bundesländer in ${monthLabel} zeigen`, `Show fewer regions in ${monthLabel}`)}
                         </>
                       ) : (
                         <>
-                          <ChevronDown className="h-3 w-3" /> +{hiddenSchoolRowCount} weitere Regionen mit Ferien im {monthLabel} aufklappen
+                          <ChevronDown className="h-3 w-3" /> +{hiddenSchoolRowCount} {t(`weitere Regionen mit Ferien im ${monthLabel} aufklappen`, `more regions with school breaks in ${monthLabel}`)}
                         </>
                       )}
                     </button>

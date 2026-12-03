@@ -121,4 +121,10 @@ describe('Gleitzeit preferences', () => {
     expect(parsePreferences({ lastOpenedYear: '2027' })).toBeNull()
     expect(parsePreferences({ calendarView: 'agenda' })).toBeNull()
   })
+
+  it('validates language preference for cross-device auto-switching', () => {
+    expect(parsePreferences({ language: 'de' })).toEqual({ language: 'de' })
+    expect(parsePreferences({ language: 'en' })).toEqual({ language: 'en' })
+    expect(parsePreferences({ language: 'fr' })).toBeNull()
+  })
 })

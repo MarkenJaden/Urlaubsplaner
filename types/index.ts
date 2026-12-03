@@ -189,9 +189,13 @@ export interface SharedPlanOverlay {
   entries: Array<{ date: string; type: EntryType; title?: string | null }>
 }
 
+export type AppLanguage = 'de' | 'en'
+
 export type CalendarViewMode = 'grid' | 'company' | 'linear' | 'quarter' | 'timeline'
 
 export interface LocalConfig {
+  /** Preferred UI language ('de' | 'en'), synced across devices. */
+  language?: AppLanguage
   /** Home country (ISO 3166-1 alpha-2); defaults to DE. */
   country?: string
   subdivision?: string

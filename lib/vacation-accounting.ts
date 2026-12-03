@@ -1,4 +1,4 @@
-import type { Holiday } from '@/types'
+import type { AppLanguage, Holiday } from '@/types'
 
 // Single definition of what a marked vacation day costs. Used for "verplant",
 // "verbleibend", the over-budget marking and the suggestion budget.
@@ -182,19 +182,14 @@ export function summarizeFlex(gleittage: number, preferences: FlexPreferences, y
   return { unit, used, total: preferences.flexBudgetPerYear?.[year] }
 }
 
-/** German display of possibly fractional day counts, e.g. 12,5. */
-export function formatDays(value: number): string {
-  return value.toLocaleString('de-DE', { maximumFractionDigits: 1 })
+/** Localized display of possibly fractional day counts, e.g. 12,5 (de) or 12.5 (en). */
+export function formatDays(value: number, lang: AppLanguage = 'de'): string {
+  return value.toLocaleString(lang === 'en' ? 'en-US' : 'de-DE', { maximumFractionDigits: 1 })
 }
 
-const SHORT_WEEKDAY_LABELS: Record<number, string> = {
-  1: 'Mo',
-  2: 'Di',
-  3: 'Mi',
-  4: 'Do',
-  5: 'Fr',
-  6: 'Sa',
-  0: 'So',
+const SHORT_WEEKDAY_LABELS: Record<AppLanguage, Record<number, string>> = {
+  de: { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa', 0: 'So' },
+  en: { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 0: 'Sun' },
 }
 
 export function isStandardFiveDayWeek(workDays?: number[]): boolean {
@@ -202,21 +197,24 @@ export function isStandardFiveDayWeek(workDays?: number[]): boolean {
   return workDays.length === 5 && [1, 2, 3, 4, 5].every(d => workDays.includes(d))
 }
 
-export function formatWorkDaysLabel(workDays?: number[]): string {
+export function formatWorkDaysLabel(workDays?: number[], lang: AppLanguage = 'de'): string {
   if (!workDays || workDays.length === 0 || isStandardFiveDayWeek(workDays)) {
-    return '5-Tage (Mo–Fr)'
+    return lang === 'en' ? '5-day (Mon–Fri)' : '5-Tage (Mo–Fr)'
   }
   if (workDays.length === 4 && [1, 2, 3, 4].every(d => workDays.includes(d))) {
-    return '4-Tage (Mo–Do)'
+    return lang === 'en' ? '4-day (Mon–Thu)' : '4-Tage (Mo–Do)'
   }
   if (workDays.length === 4 && [2, 3, 4, 5].every(d => workDays.includes(d))) {
-    return '4-Tage (Di–Fr)'
+    return lang === 'en' ? '4-day (Tue–Fri)' : '4-Tage (Di–Fr)'
   }
   if (workDays.length === 6 && [1, 2, 3, 4, 5, 6].every(d => workDays.includes(d))) {
-    return '6-Tage (Mo–Sa)'
+    return lang === 'en' ? '6-day (Mon–Sat)' : '6-Tage (Mo–Sa)'
   }
   const ordered = [1, 2, 3, 4, 5, 6, 0].filter(d => workDays.includes(d))
-  return `${ordered.length}-Tage (${ordered.map(d => SHORT_WEEKDAY_LABELS[d]).join(', ')})`
+  const labels = SHORT_WEEKDAY_LABELS[lang]
+  return lang === 'en'
+    ? `${ordered.length}-day (${ordered.map(d => labels[d]).join(', ')})`
+    : `${ordered.length}-Tage (${ordered.map(d => labels[d]).join(', ')})`
 }
 
 /**

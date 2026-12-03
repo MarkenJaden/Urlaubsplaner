@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
+import { useLanguage } from '@/components/i18n/language-provider'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Trophy, Share2, Download, Copy, Check, Sparkles } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import { de } from 'date-fns/locale'
 import { formatDays } from '@/lib/vacation-accounting'
 import type { PlanScorecard } from '@/lib/vacation-scorecard'
 
@@ -44,12 +44,16 @@ export function ScorecardDialog({
   workDaysLabel,
   onOpenSuggestions,
 }: ScorecardDialogProps) {
+  const { language, isEn, dateLocale, t } = useLanguage()
   const [showTopPeriods, setShowTopPeriods] = useState(true)
   const [copiedText, setCopiedText] = useState(false)
   const [busyImage, setBusyImage] = useState(false)
 
   const investedDays = scorecard.vacationDaysUsed + scorecard.gleittageUsed
-  const efficiencyText = scorecard.efficiency > 0 ? scorecard.efficiency.toFixed(1).replace('.', ',') : '0,0'
+  const efficiencyText =
+    scorecard.efficiency > 0
+      ? (isEn ? scorecard.efficiency.toFixed(1) : scorecard.efficiency.toFixed(1).replace('.', ','))
+      : (isEn ? '0.0' : '0,0')
 
   const topPeriods = [...scorecard.periods]
     .sort((a, b) => {
@@ -61,8 +65,14 @@ export function ScorecardDialog({
 
   const shareText =
     investedDays > 0
-      ? `🌴 Mein Urlaubs-Hack ${scorecard.year} (${regionLabel}): Aus ${formatDays(investedDays)} Urlaubstagen hole ich ${scorecard.totalFreeDaysInBlocks} freie Tage raus (${efficiencyText}× Effizienz, längste Pause: ${scorecard.longestBreakDays} Tage)! Wie viel schaffst du in deinem Bundesland? 👉 https://urlaubsplaner.me`
-      : `🌴 Plane deinen Jahresurlaub ${scorecard.year} optimal mit Brückentagen, Schulferien-Heatmap & Paar-Abgleich – 100 % kostenlos & ohne Anmeldung: https://urlaubsplaner.me`
+      ? t(
+          `🌴 Mein Urlaubs-Hack ${scorecard.year} (${regionLabel}): Aus ${formatDays(investedDays, language)} Urlaubstagen hole ich ${scorecard.totalFreeDaysInBlocks} freie Tage raus (${efficiencyText}× Effizienz, längste Pause: ${scorecard.longestBreakDays} Tage)! Wie viel schaffst du in deinem Bundesland? 👉 https://urlaubsplaner.me`,
+          `🌴 My ${scorecard.year} vacation hack (${regionLabel}): From ${formatDays(investedDays, language)} vacation days I get ${scorecard.totalFreeDaysInBlocks} days off (${efficiencyText}× efficiency, longest break: ${scorecard.longestBreakDays} days)! How many can you get in your region? 👉 https://urlaubsplaner.me`,
+        )
+      : t(
+          `🌴 Plane deinen Jahresurlaub ${scorecard.year} optimal mit Brückentagen, Schulferien-Heatmap & Paar-Abgleich – 100 % kostenlos & ohne Anmeldung: https://urlaubsplaner.me`,
+          `🌴 Plan your ${scorecard.year} annual leave optimally with bridge days, school holiday heatmap & partner sync – 100% free & no sign-up required: https://urlaubsplaner.me`,
+        )
 
   const buildScorecardBlob = async (): Promise<Blob | null> => {
     const canvas = document.createElement('canvas')
@@ -108,22 +118,26 @@ export function ScorecardDialog({
     // Title
     ctx.fillStyle = '#94a3b8'
     ctx.font = '600 30px Inter, system-ui, sans-serif'
-    ctx.fillText(`MEIN URLAUBS-SCORE ${scorecard.year}`, 76, 235)
+    ctx.fillText(t(`MEIN URLAUBS-SCORE ${scorecard.year}`, `MY VACATION SCORE ${scorecard.year}`), 76, 235)
 
     ctx.fillStyle = '#f8fafc'
     ctx.font = '800 74px Inter, system-ui, sans-serif'
-    ctx.fillText(`${scorecard.totalFreeDaysInBlocks} freie Tage`, 76, 330)
+    ctx.fillText(`${scorecard.totalFreeDaysInBlocks} ${t('freie Tage', 'days off')}`, 76, 330)
 
     ctx.fillStyle = '#38bdf8'
     ctx.font = '700 44px Inter, system-ui, sans-serif'
-    ctx.fillText(`aus nur ${formatDays(investedDays)} eingesetzten Tagen`, 76, 398)
+    ctx.fillText(
+      t(`aus nur ${formatDays(investedDays, language)} eingesetzten Tagen`, `from just ${formatDays(investedDays, language)} days invested`),
+      76,
+      398,
+    )
 
     // KPI Cards Grid
     const cards = [
-      { label: 'Effizienz-Faktor', value: `${efficiencyText}×`, sub: 'Freie Tage pro Urlaubstag', accent: '#34d399' },
-      { label: 'Geschenkte Tage', value: `+${formatDays(scorecard.bonusFreeDays)}`, sub: 'Durch Feiertage & Wochenenden', accent: '#38bdf8' },
-      { label: 'Längste Auszeit', value: `${scorecard.longestBreakDays} Tage`, sub: 'Am Stück erholen', accent: '#fbbf24' },
-      { label: 'Arbeitsmodell', value: workDaysLabel.split(' ')[0] || '5-Tage', sub: workDaysLabel, accent: '#c084fc' },
+      { label: t('Effizienz-Faktor', 'Efficiency factor'), value: `${efficiencyText}×`, sub: t('Freie Tage pro Urlaubstag', 'Days off per vacation day'), accent: '#34d399' },
+      { label: t('Geschenkte Tage', 'Bonus days'), value: `+${formatDays(scorecard.bonusFreeDays, language)}`, sub: t('Durch Feiertage & Wochenenden', 'Via holidays & weekends'), accent: '#38bdf8' },
+      { label: t('Längste Auszeit', 'Longest break'), value: `${scorecard.longestBreakDays} ${t('Tage', 'days')}`, sub: t('Am Stück erholen', 'Consecutive days off'), accent: '#fbbf24' },
+      { label: t('Arbeitsmodell', 'Work schedule'), value: workDaysLabel.split(' ')[0] || t('5-Tage', '5-day'), sub: workDaysLabel, accent: '#c084fc' },
     ]
 
     cards.forEach((card, i) => {
@@ -155,7 +169,7 @@ export function ScorecardDialog({
     if (showTopPeriods && topPeriods.length > 0) {
       ctx.fillStyle = '#cbd5e1'
       ctx.font = '700 26px Inter, system-ui, sans-serif'
-      ctx.fillText('Meine stärksten Brückentag-Blöcke:', 76, 945)
+      ctx.fillText(t('Meine stärksten Brückentag-Blöcke:', 'My top bridge-day blocks:'), 76, 945)
 
       topPeriods.forEach((p, idx) => {
         const y = 972 + idx * 72
@@ -163,7 +177,7 @@ export function ScorecardDialog({
         ctx.fillStyle = 'rgba(30, 41, 59, 0.75)'
         ctx.fill()
 
-        const monthName = format(parseISO(p.freeStartDate), 'MMMM', { locale: de })
+        const monthName = format(parseISO(p.freeStartDate), 'MMMM', { locale: dateLocale })
         const cost = p.vacationCost + p.gleittagCount
         ctx.fillStyle = '#f8fafc'
         ctx.font = '600 24px Inter, system-ui, sans-serif'
@@ -172,7 +186,7 @@ export function ScorecardDialog({
         ctx.fillStyle = '#6ee7b7'
         ctx.font = '700 24px Inter, system-ui, sans-serif'
         ctx.textAlign = 'right'
-        ctx.fillText(`${formatDays(cost)} UT → ${p.freeCalendarDays} Tage frei`, 976, y + 37)
+        ctx.fillText(`${formatDays(cost, language)} ${t('UT →', 'VD →')} ${p.freeCalendarDays} ${t('Tage frei', 'days off')}`, 976, y + 37)
         ctx.textAlign = 'left'
       })
     }
@@ -184,7 +198,11 @@ export function ScorecardDialog({
     ctx.fillStyle = '#ecfdf5'
     ctx.font = '700 26px Inter, system-ui, sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText('Wie viel holst du raus? Kostenlos testen auf urlaubsplaner.me', 540, 1260)
+    ctx.fillText(
+      t('Wie viel holst du raus? Kostenlos testen auf urlaubsplaner.me', 'How many days off can you get? Try free at urlaubsplaner.me'),
+      540,
+      1260,
+    )
     ctx.textAlign = 'left'
 
     return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'))
@@ -205,7 +223,7 @@ export function ScorecardDialog({
         navigator.canShare({ files: [file] })
       ) {
         await navigator.share({
-          title: `Mein Urlaubs-Score ${scorecard.year}`,
+          title: t(`Mein Urlaubs-Score ${scorecard.year}`, `My Vacation Score ${scorecard.year}`),
           text: shareText,
           files: [file],
         })
@@ -239,19 +257,25 @@ export function ScorecardDialog({
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
-          <Trophy className="h-5 w-5 text-amber-500" aria-hidden="true" /> Mein Urlaubs-Score {scorecard.year}
+          <Trophy className="h-5 w-5 text-amber-500" aria-hidden="true" /> {t(`Mein Urlaubs-Score ${scorecard.year}`, `My Vacation Score ${scorecard.year}`)}
         </DialogTitle>
         <p className="text-xs text-muted-foreground">
-          Teile deine Brückentage-Ausbeute als Story-/Status-Karte auf WhatsApp, Instagram oder mit Kollegen – 100 % ohne private Notizen.
+          {t(
+            'Teile deine Brückentage-Ausbeute als Story-/Status-Karte auf WhatsApp, Instagram oder mit Kollegen – 100 % ohne private Notizen.',
+            'Share your bridge-day efficiency as a story/status card on WhatsApp, Instagram, or with colleagues – 100% without private notes.',
+          )}
         </p>
 
         {investedDays === 0 ? (
           <div className="rounded-xl border bg-muted/30 p-5 text-center space-y-3">
             <p className="text-sm font-medium">
-              Du hast für {scorecard.year} noch keine Urlaubstage eingetragen.
+              {t(`Du hast für ${scorecard.year} noch keine Urlaubstage eingetragen.`, `You haven't added any vacation days for ${scorecard.year} yet.`)}
             </p>
             <p className="text-xs text-muted-foreground">
-              Lass dir in 3 Sekunden vom Smart-Optimierer die besten Brückentage für {regionLabel} berechnen!
+              {t(
+                `Lass dir in 3 Sekunden vom Smart-Optimierer die besten Brückentage für ${regionLabel} berechnen!`,
+                `Let the Smart Optimizer calculate the best bridge days for ${regionLabel} in 3 seconds!`,
+              )}
             </p>
             {onOpenSuggestions && (
               <Button
@@ -262,7 +286,7 @@ export function ScorecardDialog({
                 }}
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Jetzt {scorecard.year} optimal planen
+                {t(`Jetzt ${scorecard.year} optimal planen`, `Plan ${scorecard.year} optimally now`)}
               </Button>
             )}
           </div>
@@ -281,28 +305,28 @@ export function ScorecardDialog({
 
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Mein Urlaubs-Score {scorecard.year}
+                  {t(`Mein Urlaubs-Score ${scorecard.year}`, `My Vacation Score ${scorecard.year}`)}
                 </p>
                 <p className="text-3xl font-extrabold tracking-tight text-white mt-0.5">
-                  {scorecard.totalFreeDaysInBlocks} freie Tage
+                  {scorecard.totalFreeDaysInBlocks} {t('freie Tage', 'days off')}
                 </p>
                 <p className="text-sm font-semibold text-sky-300">
-                  aus nur {formatDays(investedDays)} eingesetzten Tagen
+                  {t(`aus nur ${formatDays(investedDays, language)} eingesetzten Tagen`, `from just ${formatDays(investedDays, language)} days invested`)}
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-slate-950/50 border border-slate-700/60 p-2.5">
                   <div className="text-lg font-bold text-emerald-400">{efficiencyText}×</div>
-                  <div className="text-[10px] text-slate-300">Effizienz</div>
+                  <div className="text-[10px] text-slate-300">{t('Effizienz', 'Efficiency')}</div>
                 </div>
                 <div className="rounded-xl bg-slate-950/50 border border-slate-700/60 p-2.5">
-                  <div className="text-lg font-bold text-sky-400">+{formatDays(scorecard.bonusFreeDays)}</div>
-                  <div className="text-[10px] text-slate-300">Bonus-Tage</div>
+                  <div className="text-lg font-bold text-sky-400">+{formatDays(scorecard.bonusFreeDays, language)}</div>
+                  <div className="text-[10px] text-slate-300">{t('Bonus-Tage', 'Bonus days')}</div>
                 </div>
                 <div className="rounded-xl bg-slate-950/50 border border-slate-700/60 p-2.5">
-                  <div className="text-lg font-bold text-amber-400">{scorecard.longestBreakDays}T</div>
-                  <div className="text-[10px] text-slate-300">Längste Pause</div>
+                  <div className="text-lg font-bold text-amber-400">{scorecard.longestBreakDays}{t('T', 'd')}</div>
+                  <div className="text-[10px] text-slate-300">{t('Längste Pause', 'Longest break')}</div>
                 </div>
               </div>
 
@@ -311,10 +335,10 @@ export function ScorecardDialog({
                   {topPeriods.map((p, i) => (
                     <div key={i} className="flex items-center justify-between rounded-lg bg-slate-900/70 px-2.5 py-1.5">
                       <span className="text-slate-200">
-                        {format(parseISO(p.freeStartDate), 'MMMM', { locale: de })} ({p.weekLabel})
+                        {format(parseISO(p.freeStartDate), 'MMMM', { locale: dateLocale })} ({p.weekLabel})
                       </span>
                       <span className="font-semibold text-emerald-300">
-                        {formatDays(p.vacationCost + p.gleittagCount)} UT → {p.freeCalendarDays} Tage frei
+                        {formatDays(p.vacationCost + p.gleittagCount, language)} {t('UT →', 'VD →')} {p.freeCalendarDays} {t('Tage frei', 'days off')}
                       </span>
                     </div>
                   ))}
@@ -322,12 +346,12 @@ export function ScorecardDialog({
               )}
 
               <div className="rounded-lg bg-emerald-500/20 py-1.5 text-center text-[11px] font-semibold text-emerald-100">
-                Wie viel holst du raus? → urlaubsplaner.me
+                {t('Wie viel holst du raus? → urlaubsplaner.me', 'How many days off can you get? → urlaubsplaner.me')}
               </div>
             </div>
 
             <label className="flex cursor-pointer items-center justify-between rounded-lg border bg-muted/20 px-3 py-2 text-xs">
-              <span>Top-Monate auf der Grafik einblenden (ohne private Notizen)</span>
+              <span>{t('Top-Monate auf der Grafik einblenden (ohne private Notizen)', 'Show top months on card (without private notes)')}</span>
               <Switch checked={showTopPeriods} onCheckedChange={setShowTopPeriods} />
             </label>
 
@@ -339,7 +363,7 @@ export function ScorecardDialog({
                 className="w-full"
               >
                 <Share2 className="h-4 w-4" aria-hidden="true" />
-                Story-Bild teilen
+                {t('Story-Bild teilen', 'Share story image')}
               </Button>
               <Button
                 type="button"
@@ -349,13 +373,13 @@ export function ScorecardDialog({
                 className="w-full"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                Als Bild (.png) speichern
+                {t('Als Bild (.png) speichern', 'Save as image (.png)')}
               </Button>
             </div>
 
             <Button type="button" variant="outline" onClick={handleCopyText} className="w-full text-xs">
               {copiedText ? <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-              {copiedText ? 'Spruch & Link kopiert!' : 'Text für WhatsApp / Gruppenchat kopieren'}
+              {copiedText ? t('Spruch & Link kopiert!', 'Caption & link copied!') : t('Text für WhatsApp / Gruppenchat kopieren', 'Copy text for WhatsApp / group chat')}
             </Button>
           </div>
         )}

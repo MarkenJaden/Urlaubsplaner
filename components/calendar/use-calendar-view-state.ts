@@ -9,6 +9,8 @@ import type { VacationSuggestionBlock } from '@/lib/vacation-suggester'
 import { countHolidayStates } from '@/lib/holidays'
 import { localizedName } from '@/lib/holiday-regions'
 import { DEFAULT_WORK_DAYS, formatWorkDaysLabel, isOffDayKey } from '@/lib/vacation-accounting'
+import { useLanguage } from '@/components/i18n/language-provider'
+import type { AppLanguage } from '@/types'
 
 export type CalendarInteractionMode = 'auto' | 'inspect' | 'edit' | 'range'
 
@@ -75,8 +77,8 @@ export function buildHolidayLookup(holidays: Holiday[]): Map<string, Holiday> {
   return map
 }
 
-export function getHolidayDisplayName(h: Holiday): string {
-  return localizedName(h.name)
+export function getHolidayDisplayName(h: Holiday, lang: AppLanguage = 'de'): string {
+  return localizedName(h.name, '', lang)
 }
 
 export interface DayCellData {
@@ -141,6 +143,7 @@ export function useCalendarViewState({
   onHover,
   onSelectDate,
 }: CalendarViewSharedProps) {
+  const { language } = useLanguage()
   const [dragStartKey, setDragStartKey] = useState<string | null>(null)
   const [dragCurrentKey, setDragCurrentKey] = useState<string | null>(null)
   const [isDraggingRange, setIsDraggingRange] = useState(false)
@@ -209,7 +212,7 @@ export function useCalendarViewState({
       }
 
       const ovWorkDays = ov.workDays && ov.workDays.length > 0 ? ov.workDays : DEFAULT_WORK_DAYS
-      const ovLabel = formatWorkDaysLabel(ovWorkDays)
+      const ovLabel = formatWorkDaysLabel(ovWorkDays, language)
       const differsFromViewer =
         ovWorkDays.length !== activeWorkDays.length ||
         ovWorkDays.some(d => !activeWorkDays.includes(d))
@@ -231,7 +234,7 @@ export function useCalendarViewState({
       }
     }
     return map
-  }, [overlays, year, activeWorkDays])
+  }, [overlays, year, activeWorkDays, language])
 
   const suggestionPreviewByDate = useMemo(() => {
     const map = new Map<string, SuggestionPreviewDayInfo>()
@@ -520,9 +523,9 @@ export function useCalendarViewState({
         date,
         comparisonStates,
         heatmapRatio: heatmapValue,
-        publicHoliday: publicHoliday ? getHolidayDisplayName(publicHoliday) : undefined,
+        publicHoliday: publicHoliday ? getHolidayDisplayName(publicHoliday, language) : undefined,
         isPublicHolidayRegional,
-        schoolHoliday: schoolHoliday ? getHolidayDisplayName(schoolHoliday) : undefined,
+        schoolHoliday: schoolHoliday ? getHolidayDisplayName(schoolHoliday, language) : undefined,
         isBridgeDay: showBridgeDays && bridgeDaySet.has(key),
         bridgeDayInfo,
         entry: primaryEntry,
@@ -575,6 +578,7 @@ export function useCalendarViewState({
       comparisonByDate,
       sharedByDate,
       suggestionPreviewByDate,
+      language,
     ],
   )
 

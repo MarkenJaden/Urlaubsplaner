@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useLanguage } from '@/components/i18n/language-provider'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,12 +13,12 @@ import type { VacationEntry, SharedPlanOverlay } from '@/types'
 import type { SharedPlanStatSummary } from '@/components/calendar/toolbar'
 
 const COLOR_SWATCHES = [
-  { hex: '#10b981', name: 'Smaragd' },
-  { hex: '#06b6d4', name: 'Cyan' },
-  { hex: '#f59e0b', name: 'Amber' },
-  { hex: '#ec4899', name: 'Pink' },
-  { hex: '#8b5cf6', name: 'Violett' },
-  { hex: '#ef4444', name: 'Koralle' },
+  { hex: '#10b981', deName: 'Smaragd', enName: 'Emerald' },
+  { hex: '#06b6d4', deName: 'Cyan', enName: 'Cyan' },
+  { hex: '#f59e0b', deName: 'Amber', enName: 'Amber' },
+  { hex: '#ec4899', deName: 'Pink', enName: 'Pink' },
+  { hex: '#8b5cf6', deName: 'Violett', enName: 'Violet' },
+  { hex: '#ef4444', deName: 'Koralle', enName: 'Coral' },
 ]
 
 export const GUEST_OWNED_SHARES_STORAGE_KEY = 'urlaubsplaner_guest_owned_shares_v1'
@@ -78,9 +79,10 @@ export function ShareDialog({
   activeCollabToken,
   onSelectCollabToken,
 }: ShareDialogProps) {
+  const { language, isEn, t } = useLanguage()
   const [origin, setOrigin] = useState('')
   const [activeTab, setActiveTab] = useState<'share' | 'overlays'>(initialTab)
-  const [label, setLabel] = useState('Mein Urlaubsplan')
+  const [label, setLabel] = useState(() => t('Mein Urlaubsplan', 'My vacation plan'))
   const [permission, setPermission] = useState<'view' | 'edit'>('view')
   const [includeNotes, setIncludeNotes] = useState(false)
   const [editingColorId, setEditingColorId] = useState<string | null>(null)
@@ -134,7 +136,7 @@ export function ShareDialog({
       .filter(e => includeNotes || e.type !== 'note')
       .map(e => ({ date: e.date.slice(0, 10), type: e.type, ...(e.title ? { title: e.title } : {}) }))
     const encoded = encodeSharePayload({
-      label: label.trim() || 'Geteilter Plan',
+      label: label.trim() || t('Geteilter Plan', 'Shared plan'),
       country,
       subdivision,
       workDays,
@@ -152,7 +154,7 @@ export function ShareDialog({
         body: JSON.stringify({ event: 'share' }),
       }).catch(() => {})
     } catch {
-      setError('Link konnte nicht in die Zwischenablage kopiert werden.')
+      setError(t('Link konnte nicht in die Zwischenablage kopiert werden.', 'Could not copy link to clipboard.'))
     }
   }
 
@@ -182,7 +184,7 @@ export function ShareDialog({
         body: JSON.stringify(payload),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Freigabe-Link konnte nicht erstellt werden.')
+      if (!res.ok) throw new Error(data.error || t('Freigabe-Link konnte nicht erstellt werden.', 'Could not create share link.'))
 
       setShares(prev => {
         const next = [data as StoredShareLink, ...prev]
@@ -209,7 +211,7 @@ export function ShareDialog({
         body: JSON.stringify({ event: 'share' }),
       }).catch(() => {})
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Fehler beim Erstellen.')
+      setError(e instanceof Error ? e.message : t('Fehler beim Erstellen.', 'Error while creating.'))
     } finally {
       setCreating(false)
     }
@@ -235,7 +237,7 @@ export function ShareDialog({
         })
       }
     } catch {
-      setError('Freigabe konnte nicht gelöscht werden.')
+      setError(t('Freigabe konnte nicht gelöscht werden.', 'Share link could not be deleted.'))
     }
   }
 
@@ -256,7 +258,7 @@ export function ShareDialog({
       if (ok) {
         setExternalInput('')
       } else {
-        setError((typeof result === 'object' && result.error) || 'Ungültiger oder abgelaufener Freigabe-Link.')
+        setError((typeof result === 'object' && result.error) || t('Ungültiger oder abgelaufener Freigabe-Link.', 'Invalid or expired share link.'))
       }
     } finally {
       setAddingExternal(false)
@@ -277,15 +279,18 @@ export function ShareDialog({
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
-          <Share2 className="h-5 w-5 text-primary" /> Urlaubsplanung teilen &amp; fremde Pläne verwalten
+          <Share2 className="h-5 w-5 text-primary" /> {t('Urlaubsplanung teilen & fremde Pläne verwalten', 'Share vacation plan & manage shared plans')}
         </DialogTitle>
         <p className="text-sm text-muted-foreground mb-3">
-          Teile deinen eigenen Kalender als Echtzeit-Link oder verwalte fremde Pläne zum Vergleichen und gemeinsamen Bearbeiten.
+          {t(
+            'Teile deinen eigenen Kalender als Echtzeit-Link oder verwalte fremde Pläne zum Vergleichen und gemeinsamen Bearbeiten.',
+            'Share your own calendar as a live link or manage shared plans for side-by-side comparison and collaboration.',
+          )}
         </p>
 
         <div
           role="tablist"
-          aria-label="Teilen-Bereiche"
+          aria-label={t('Teilen-Bereiche', 'Share sections')}
           className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border bg-muted/40 p-1 text-xs"
         >
           <button
@@ -302,7 +307,7 @@ export function ShareDialog({
             }`}
           >
             <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>Meinen Plan teilen</span>
+            <span>{t('Meinen Plan teilen', 'Share my plan')}</span>
             {shares.length > 0 && (
               <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                 {shares.length}
@@ -323,7 +328,7 @@ export function ShareDialog({
             }`}
           >
             <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>Fremde Pläne ({overlays.length})</span>
+            <span>{t(`Fremde Pläne (${overlays.length})`, `Shared plans (${overlays.length})`)}</span>
           </button>
         </div>
 
@@ -338,22 +343,22 @@ export function ShareDialog({
             {/* Konfiguration für neuen Link */}
             <div className="rounded-xl border bg-muted/20 p-3.5 space-y-3 text-sm">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-                Neuen Freigabe-Link für deinen Plan erstellen
+                {t('Neuen Freigabe-Link für deinen Plan erstellen', 'Create new share link for your plan')}
               </span>
               <label className="block space-y-1 text-xs">
-                <span className="text-muted-foreground block">Anzeigename des Plans</span>
+                <span className="text-muted-foreground block">{t('Anzeigename des Plans', 'Plan display name')}</span>
                 <input
                   type="text"
                   maxLength={60}
                   value={label}
                   onChange={e => setLabel(e.target.value)}
-                  placeholder="z.B. Jans Urlaub"
+                  placeholder={t('z.B. Jans Urlaub', 'e.g. Alex’s vacation')}
                   className="min-h-10 w-full rounded-md border bg-background px-3 py-1.5 text-sm"
                 />
               </label>
 
               <div className="space-y-2 text-xs">
-                <span className="text-muted-foreground block font-medium">Berechtigung für Empfänger:</span>
+                <span className="text-muted-foreground block font-medium">{t('Berechtigung für Empfänger:', 'Recipient permission:')}</span>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
@@ -365,8 +370,8 @@ export function ShareDialog({
                   >
                     <Eye className="h-3.5 w-3.5 text-primary shrink-0" />
                     <div>
-                      <div>Nur ansehen (Live-Vergleich)</div>
-                      <div className="text-[10px] text-muted-foreground">Andere sehen Änderungen live</div>
+                      <div>{t('Nur ansehen (Live-Vergleich)', 'View only (live comparison)')}</div>
+                      <div className="text-[10px] text-muted-foreground">{t('Andere sehen Änderungen live', 'Others see changes live')}</div>
                     </div>
                   </button>
                   <button
@@ -379,14 +384,14 @@ export function ShareDialog({
                   >
                     <Edit3 className="h-3.5 w-3.5 text-primary shrink-0" />
                     <div>
-                      <div>Darf meinen Plan mitbearbeiten</div>
-                      <div className="text-[10px] text-muted-foreground">Empfänger kann direkt ändern</div>
+                      <div>{t('Darf meinen Plan mitbearbeiten', 'Can co-edit my plan')}</div>
+                      <div className="text-[10px] text-muted-foreground">{t('Empfänger kann direkt ändern', 'Recipient can edit directly')}</div>
                     </div>
                   </button>
                 </div>
 
                 <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2">
-                  <span>📝 Notizen ebenfalls teilen</span>
+                  <span>📝 {t('Notizen ebenfalls teilen', 'Also share notes')}</span>
                   <Switch checked={includeNotes} onCheckedChange={setIncludeNotes} />
                 </label>
               </div>
@@ -394,11 +399,16 @@ export function ShareDialog({
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button type="button" onClick={handleCreateLiveShare} disabled={creating}>
                   <Plus className="h-4 w-4" />
-                  {creating ? 'Erstelle Live-Link…' : `Live-Freigabe-Link erstellen & kopieren (${permission === 'edit' ? 'Bearbeitbar' : 'Nur Ansicht'})`}
+                  {creating
+                    ? t('Erstelle Live-Link…', 'Creating live link…')
+                    : t(
+                        `Live-Freigabe-Link erstellen & kopieren (${permission === 'edit' ? 'Bearbeitbar' : 'Nur Ansicht'})`,
+                        `Create & copy live share link (${permission === 'edit' ? 'Editable' : 'View only'})`,
+                      )}
                 </Button>
-                <Button type="button" variant="outline" onClick={handleCopySnapshotUrl} title="Statische Kopie ohne Live-Synchronisierung">
+                <Button type="button" variant="outline" onClick={handleCopySnapshotUrl} title={t('Statische Kopie ohne Live-Synchronisierung', 'Static copy without live sync')}>
                   {copiedId === 'snapshot' ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
-                  {copiedId === 'snapshot' ? 'Statischer Link kopiert!' : 'Statische Momentaufnahme kopieren'}
+                  {copiedId === 'snapshot' ? t('Statischer Link kopiert!', 'Static link copied!') : t('Statische Momentaufnahme kopieren', 'Copy static snapshot')}
                 </Button>
               </div>
             </div>
@@ -406,12 +416,12 @@ export function ShareDialog({
             {/* Aktive Live-Freigabe-Links */}
             <div className="space-y-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-                Deine aktiven Live-Freigabe-Links
+                {t('Deine aktiven Live-Freigabe-Links', 'Your active live share links')}
               </span>
               {loadingShares ? (
-                <p className="text-xs text-muted-foreground">Lade Freigaben…</p>
+                <p className="text-xs text-muted-foreground">{t('Lade Freigaben…', 'Loading shares…')}</p>
               ) : shares.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Noch keine aktiven Live-Freigabe-Links erstellt.</p>
+                <p className="text-xs text-muted-foreground">{t('Noch keine aktiven Live-Freigabe-Links erstellt.', 'No active live share links created yet.')}</p>
               ) : (
                 <div className="space-y-2">
                   {shares.map(s => (
@@ -419,24 +429,24 @@ export function ShareDialog({
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="font-medium truncate">{s.label}</span>
                         <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                          ● Echtzeit
+                          ● {t('Echtzeit', 'Live')}
                         </Badge>
                         <Badge variant={s.permission === 'edit' ? 'default' : 'secondary'} className="text-[10px]">
-                          {s.permission === 'edit' ? '✏️ Bearbeitbar' : '👁️ Nur Ansicht'}
+                          {s.permission === 'edit' ? t('✏️ Bearbeitbar', '✏️ Editable') : t('👁️ Nur Ansicht', '👁️ View only')}
                         </Badge>
-                        {s.includeNotes && <Badge variant="outline" className="text-[10px]">inkl. Notizen</Badge>}
+                        {s.includeNotes && <Badge variant="outline" className="text-[10px]">{t('inkl. Notizen', 'incl. notes')}</Badge>}
                       </div>
                       <div className="flex items-center gap-1">
                         <Button size="sm" variant="outline" onClick={() => handleCopyLiveLink(s)}>
                           {copiedId === s.id ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copiedId === s.id ? 'Kopiert!' : 'Link kopieren'}
+                          {copiedId === s.id ? t('Kopiert!', 'Copied!') : t('Link kopieren', 'Copy link')}
                         </Button>
                         <Button
                           size="icon"
                           variant="ghost"
                           onClick={() => handleDeleteShare(s)}
-                          aria-label="Freigabe widerrufen"
-                          title="Freigabe widerrufen"
+                          aria-label={t('Freigabe widerrufen', 'Revoke share link')}
+                          title={t('Freigabe widerrufen', 'Revoke share link')}
                           className="text-destructive hover:text-destructive"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -454,7 +464,7 @@ export function ShareDialog({
           <div id="share-panel-overlays" role="tabpanel" aria-labelledby="share-tab-overlays" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Users className="h-3.5 w-3.5" /> Eingeblendete Pläne anderer Personen
+                <Users className="h-3.5 w-3.5" /> {t('Eingeblendete Pläne anderer Personen', 'Shared plans from other people')}
               </span>
               {overlays.some(o => Boolean(o.token)) && onRefreshOverlays && (
                 <Button
@@ -466,7 +476,7 @@ export function ShareDialog({
                   onClick={() => void handleManualRefresh()}
                 >
                   <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} />
-                  Jetzt synchronisieren
+                  {t('Jetzt synchronisieren', 'Sync now')}
                 </Button>
               )}
             </div>
@@ -475,17 +485,20 @@ export function ShareDialog({
                 type="text"
                 value={externalInput}
                 onChange={e => setExternalInput(e.target.value)}
-                placeholder="Geteilten Link hier einfügen…"
+                placeholder={t('Geteilten Link hier einfügen…', 'Paste shared link here…')}
                 className="min-h-10 flex-1 rounded-md border bg-background px-3 py-1.5 text-xs"
               />
               <Button type="button" size="sm" variant="secondary" disabled={addingExternal} onClick={handleAddExternal}>
-                <Plus className="h-4 w-4" /> Einblenden
+                <Plus className="h-4 w-4" /> {t('Einblenden', 'Add')}
               </Button>
             </div>
 
             {overlays.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Aktuell sind keine fremden Pläne eingeblendet. Öffne einen geteilten Link oder füge ihn oben ein, um den Urlaub von Partnern, Freunden oder Kollegen in Echtzeit in deinem Kalender zu sehen.
+                {t(
+                  'Aktuell sind keine fremden Pläne eingeblendet. Öffne einen geteilten Link oder füge ihn oben ein, um den Urlaub von Partnern, Freunden oder Kollegen in Echtzeit in deinem Kalender zu sehen.',
+                  'No shared plans are currently shown. Open a share link or paste it above to see a partner’s, friend’s, or colleague’s vacation live in your calendar.',
+                )}
               </p>
             ) : (
               <div className="space-y-2">
@@ -493,7 +506,7 @@ export function ShareDialog({
                   const isEditingThis = activeCollabToken !== null && ov.token === activeCollabToken
                   const isPickingColor = editingColorId === ov.id
                   const stat = sharedPlanSummaries.find(s => s.id === ov.id)
-                  const wdLabel = formatWorkDaysLabel(ov.workDays)
+                  const wdLabel = formatWorkDaysLabel(ov.workDays, language)
                   const isCustomWd = !isStandardFiveDayWeek(ov.workDays)
                   return (
                     <div key={ov.id} className="flex flex-col gap-2 rounded-lg border bg-card px-3 py-2 text-xs">
@@ -502,14 +515,14 @@ export function ShareDialog({
                           <Switch
                             checked={ov.enabled}
                             onCheckedChange={v => onToggleOverlay(ov.id, v)}
-                            aria-label={`${ov.label} einblenden`}
+                            aria-label={t(`${ov.label} einblenden`, `Show ${ov.label}`)}
                           />
                           <button
                             type="button"
                             onClick={() => setEditingColorId(isPickingColor ? null : ov.id)}
-                            aria-label={`Farbe für ${ov.label} ändern`}
+                            aria-label={t(`Farbe für ${ov.label} ändern`, `Change color for ${ov.label}`)}
                             aria-expanded={isPickingColor}
-                            title="Farbe ändern"
+                            title={t('Farbe ändern', 'Change color')}
                             className={`h-5 w-5 rounded-full border-2 shrink-0 transition-transform hover:scale-110 ${
                               isPickingColor ? 'scale-110 border-foreground ring-2 ring-primary/40' : 'border-background ring-1 ring-border'
                             }`}
@@ -522,12 +535,12 @@ export function ShareDialog({
                             </Badge>
                           ) : (
                             <Badge variant="secondary" className="text-[10px]">
-                              Momentaufnahme
+                              {t('Momentaufnahme', 'Snapshot')}
                             </Badge>
                           )}
                           {stat && (
                             <Badge variant="outline" className="text-[10px]">
-                              Urlaub: {formatDays(stat.used)}/{formatDays(stat.total)} ({formatDays(stat.remaining)} übrig)
+                              {t('Urlaub', 'Vacation')}: {formatDays(stat.used, language)}/{formatDays(stat.total, language)} ({formatDays(stat.remaining, language)} {t('übrig', 'left')})
                             </Badge>
                           )}
                           {isCustomWd && (
@@ -551,14 +564,14 @@ export function ShareDialog({
                               }}
                             >
                               {isEditingThis ? <Eye className="h-3.5 w-3.5" /> : <Edit3 className="h-3.5 w-3.5" />}
-                              {isEditingThis ? 'Zurück zum Vergleich' : 'Direkt bearbeiten'}
+                              {isEditingThis ? t('Zurück zum Vergleich', 'Back to comparison') : t('Direkt bearbeiten', 'Edit directly')}
                             </Button>
                           )}
                           <Button
                             size="icon"
                             variant="ghost"
                             onClick={() => onRemoveOverlay(ov.id)}
-                            aria-label="Eingeblendeten Plan entfernen"
+                            aria-label={t('Eingeblendeten Plan entfernen', 'Remove shared plan')}
                             className="text-muted-foreground hover:text-destructive"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -567,30 +580,33 @@ export function ShareDialog({
                       </div>
                       {isPickingColor && (
                         <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-                          <span className="text-[11px] text-muted-foreground">Farbe wählen:</span>
-                          {COLOR_SWATCHES.map(s => (
-                            <button
-                              key={s.hex}
-                              type="button"
-                              onClick={() => {
-                                onChangeOverlayColor(ov.id, s.hex)
-                                setEditingColorId(null)
-                              }}
-                              title={s.name}
-                              aria-label={`Farbe ${s.name} für ${ov.label}`}
-                              className={`h-6 w-6 rounded-full border-2 transition-transform ${
-                                ov.color.toLowerCase() === s.hex ? 'scale-110 border-foreground ring-2 ring-primary/40' : 'border-transparent opacity-85 hover:opacity-100 hover:scale-105'
-                              }`}
-                              style={{ backgroundColor: s.hex }}
-                            />
-                          ))}
+                          <span className="text-[11px] text-muted-foreground">{t('Farbe wählen:', 'Choose color:')}</span>
+                          {COLOR_SWATCHES.map(s => {
+                            const swatchName = isEn ? s.enName : s.deName
+                            return (
+                              <button
+                                key={s.hex}
+                                type="button"
+                                onClick={() => {
+                                  onChangeOverlayColor(ov.id, s.hex)
+                                  setEditingColorId(null)
+                                }}
+                                title={swatchName}
+                                aria-label={t(`Farbe ${swatchName} für ${ov.label}`, `Color ${swatchName} for ${ov.label}`)}
+                                className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                                  ov.color.toLowerCase() === s.hex ? 'scale-110 border-foreground ring-2 ring-primary/40' : 'border-transparent opacity-85 hover:opacity-100 hover:scale-105'
+                                }`}
+                                style={{ backgroundColor: s.hex }}
+                              />
+                            )
+                          })}
                           <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground cursor-pointer ml-1">
-                            <span>Eigene:</span>
+                            <span>{t('Eigene:', 'Custom:')}</span>
                             <input
                               type="color"
                               value={ov.color}
                               onChange={e => onChangeOverlayColor(ov.id, e.target.value)}
-                              aria-label={`Eigene Farbe für ${ov.label}`}
+                              aria-label={t(`Eigene Farbe für ${ov.label}`, `Custom color for ${ov.label}`)}
                               className="h-6 w-7 cursor-pointer rounded border bg-transparent p-0"
                             />
                           </label>

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CookieBanner, CookieSettingsButton } from '@/components/legal/cookie-banner'
 import { AnalyticsHeartbeat } from '@/components/analytics/analytics-heartbeat'
+import { useLanguage } from '@/components/i18n/language-provider'
 
 interface SiteChromeProps {
   children: React.ReactNode
@@ -18,6 +19,7 @@ interface SiteChromeProps {
 export function SiteChrome({ children, copyrightYear, years }: SiteChromeProps) {
   const pathname = usePathname()
   const isEmbed = pathname?.startsWith('/embed/') ?? false
+  const { t } = useLanguage()
 
   if (isEmbed) {
     return <>{children}</>
@@ -32,11 +34,11 @@ export function SiteChrome({ children, copyrightYear, years }: SiteChromeProps) 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <img src="/icon.svg" alt="" width={16} height={16} className="h-4 w-4" />
-              <span>© {copyrightYear} Urlaubsplaner · Jan Jaden Schmidt</span>
+              <span>© {copyrightYear} {t('Urlaubsplaner', 'Vacation Planner')} · Jan Jaden Schmidt</span>
             </div>
-            <nav aria-label="Ratgeber und Brückentage" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+            <nav aria-label={t('Ratgeber und Brückentage', 'Guides and Bridge Days')} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
               <Link href="/brueckentage" className="hover:text-foreground underline transition-colors">
-                Brückentage-Ratgeber
+                {t('Brückentage-Ratgeber', 'Bridge Days Guide')}
               </Link>
               {years.slice(0, 2).map(y => (
                 <Link
@@ -44,23 +46,23 @@ export function SiteChrome({ children, copyrightYear, years }: SiteChromeProps) 
                   href={`/brueckentage/${y}`}
                   className="hover:text-foreground underline transition-colors"
                 >
-                  Brückentage {y}
+                  {t(`Brückentage ${y}`, `Bridge Days ${y}`)}
                 </Link>
               ))}
               <Link href="/schulferien" className="hover:text-foreground underline transition-colors">
-                Schulferien-Kalender
+                {t('Schulferien-Kalender', 'School Holidays')}
               </Link>
               <Link href="/widget" className="hover:text-foreground underline transition-colors">
-                Widget einbetten
+                {t('Widget einbetten', 'Embed Widget')}
               </Link>
             </nav>
-            <nav aria-label="Rechtliches und Kontakt" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <nav aria-label={t('Rechtliches und Kontakt', 'Legal and Contact')} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
               <a
                 href="https://github.com/MarkenJaden/Urlaubsplaner"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Urlaubsplaner auf GitHub (Open Source)"
-                title="Open Source auf GitHub – Mitwirken & Quellcode ansehen"
+                aria-label={t('Urlaubsplaner auf GitHub (Open Source)', 'Vacation Planner on GitHub (Open Source)')}
+                title={t('Open Source auf GitHub – Mitwirken & Quellcode ansehen', 'Open Source on GitHub – Contribute & view source')}
                 className="inline-flex items-center gap-1.5 underline hover:text-foreground transition-colors"
               >
                 <svg
@@ -73,13 +75,13 @@ export function SiteChrome({ children, copyrightYear, years }: SiteChromeProps) 
                 <span>GitHub (Open Source)</span>
               </a>
               <Link href="/impressum" className="underline hover:text-foreground transition-colors">
-                Impressum
+                {t('Impressum', 'Imprint')}
               </Link>
               <Link href="/datenschutz" className="underline hover:text-foreground transition-colors">
-                Datenschutzerklärung
+                {t('Datenschutzerklärung', 'Privacy Policy')}
               </Link>
               <Link href="/kontakt" className="underline hover:text-foreground transition-colors">
-                Kontakt
+                {t('Kontakt', 'Contact')}
               </Link>
               <CookieSettingsButton />
             </nav>

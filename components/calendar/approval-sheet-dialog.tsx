@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useLanguage } from '@/components/i18n/language-provider'
 import {
   Dialog,
   DialogContent,
@@ -56,6 +57,7 @@ export function ApprovalSheetDialog({
   onSaveConfig,
   onTriggerPrint,
 }: ApprovalSheetDialogProps) {
+  const { t } = useLanguage()
   const [draft, setDraft] = useState<Required<ApprovalSheetConfig>>(() => ({
     ...DEFAULT_APPROVAL_SHEET_CONFIG,
     ...externalConfig,
@@ -180,19 +182,22 @@ export function ApprovalSheetDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <DialogTitle className="flex items-center gap-2 text-lg">
               <FileText className="h-5 w-5 text-primary" />
-              Urlaubsantrag für Vorgesetzte &amp; HR konfigurieren ({year})
+              {t(`Urlaubsantrag für Vorgesetzte & HR konfigurieren (${year})`, `Configure Leave Request for Manager & HR (${year})`)}
             </DialogTitle>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               {savedNotice && (
                 <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {isLoggedIn ? 'Im Profil synchronisiert' : 'Lokal gespeichert'}
+                  {isLoggedIn ? t('Im Profil synchronisiert', 'Synced to profile') : t('Lokal gespeichert', 'Saved locally')}
                 </span>
               )}
             </div>
           </div>
           <DialogDescription className="text-xs">
-            Passe Titel, Personaldaten, sichtbare Spalten und deine digitale Unterschrift individuell an. Alle Einstellungen werden automatisch {isLoggedIn ? 'mit deinem Konto auf allen Geräten synchronisiert' : 'im Browser gespeichert'}.
+            {t(
+              `Passe Titel, Personaldaten, sichtbare Spalten und deine digitale Unterschrift individuell an. Alle Einstellungen werden automatisch ${isLoggedIn ? 'mit deinem Konto auf allen Geräten synchronisiert' : 'im Browser gespeichert'}.`,
+              `Customize title, employee details, visible columns, and your digital signature. All settings are automatically ${isLoggedIn ? 'synced to your account across devices' : 'saved in your browser'}.`,
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -210,7 +215,7 @@ export function ApprovalSheetDialog({
                 }`}
               >
                 <UserCheck className="h-3.5 w-3.5" />
-                Angaben
+                {t('Angaben', 'Details')}
               </button>
               <button
                 type="button"
@@ -222,7 +227,7 @@ export function ApprovalSheetDialog({
                 }`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                Inhalt &amp; Layout
+                {t('Inhalt & Layout', 'Content & Layout')}
               </button>
               <button
                 type="button"
@@ -234,7 +239,7 @@ export function ApprovalSheetDialog({
                 }`}
               >
                 <PenTool className="h-3.5 w-3.5" />
-                Signatur
+                {t('Signatur', 'Signature')}
               </button>
             </div>
 
@@ -242,24 +247,24 @@ export function ApprovalSheetDialog({
               <div className="space-y-3 rounded-xl border bg-card p-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Dokument-Titel</span>
+                    <span className="font-medium text-foreground">{t('Dokument-Titel', 'Document title')}</span>
                     <input
                       type="text"
                       maxLength={160}
                       value={draft.title}
                       onChange={e => updateField('title', e.target.value)}
-                      placeholder="Urlaubsantrag / Jahresurlaubsplanung"
+                      placeholder={t('Urlaubsantrag / Jahresurlaubsplanung', 'Leave Request / Annual Vacation Plan')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Untertitel / Firma (optional)</span>
+                    <span className="font-medium text-foreground">{t('Untertitel / Firma (optional)', 'Subtitle / Company (optional)')}</span>
                     <input
                       type="text"
                       maxLength={240}
                       value={draft.subtitle}
                       onChange={e => updateField('subtitle', e.target.value)}
-                      placeholder="z.B. Muster GmbH · Personalabteilung"
+                      placeholder={t('z.B. Muster GmbH · Personalabteilung', 'e.g. Acme Corp · Human Resources')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
@@ -267,24 +272,24 @@ export function ApprovalSheetDialog({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Mitarbeiter/in (Vor- &amp; Nachname)</span>
+                    <span className="font-medium text-foreground">{t('Mitarbeiter/in (Vor- & Nachname)', 'Employee (Full name)')}</span>
                     <input
                       type="text"
                       maxLength={120}
                       value={draft.employeeName}
                       onChange={e => updateField('employeeName', e.target.value)}
-                      placeholder="z.B. Max Mustermann"
+                      placeholder={t('z.B. Max Mustermann', 'e.g. Jane Doe')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Personalnummer (optional)</span>
+                    <span className="font-medium text-foreground">{t('Personalnummer (optional)', 'Employee ID (optional)')}</span>
                     <input
                       type="text"
                       maxLength={80}
                       value={draft.employeeId}
                       onChange={e => updateField('employeeId', e.target.value)}
-                      placeholder="z.B. 10492"
+                      placeholder={t('z.B. 10492', 'e.g. 10492')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
@@ -292,24 +297,24 @@ export function ApprovalSheetDialog({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Abteilung / Team / Kostenstelle</span>
+                    <span className="font-medium text-foreground">{t('Abteilung / Team / Kostenstelle', 'Department / Team / Cost Center')}</span>
                     <input
                       type="text"
                       maxLength={120}
                       value={draft.department}
                       onChange={e => updateField('department', e.target.value)}
-                      placeholder="z.B. IT / Produktentwicklung"
+                      placeholder={t('z.B. IT / Produktentwicklung', 'e.g. IT / Product Engineering')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Vorgesetzte/r (optional)</span>
+                    <span className="font-medium text-foreground">{t('Vorgesetzte/r (optional)', 'Manager (optional)')}</span>
                     <input
                       type="text"
                       maxLength={120}
                       value={draft.supervisorName}
                       onChange={e => updateField('supervisorName', e.target.value)}
-                      placeholder="z.B. Dr. Anna Beispiel"
+                      placeholder={t('z.B. Dr. Anna Beispiel', 'e.g. Dr. Alex Smith')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
@@ -317,37 +322,40 @@ export function ApprovalSheetDialog({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Standard-Vertretung (optional)</span>
+                    <span className="font-medium text-foreground">{t('Standard-Vertretung (optional)', 'Default backup (optional)')}</span>
                     <input
                       type="text"
                       maxLength={160}
                       value={draft.substituteName}
                       onChange={e => updateField('substituteName', e.target.value)}
-                      placeholder="z.B. Lisa Müller"
+                      placeholder={t('z.B. Lisa Müller', 'e.g. Sam Patel')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="font-medium text-foreground">Ort &amp; Datum</span>
+                    <span className="font-medium text-foreground">{t('Ort & Datum', 'Location & Date')}</span>
                     <input
                       type="text"
                       maxLength={120}
                       value={draft.locationDate}
                       onChange={e => updateField('locationDate', e.target.value)}
-                      placeholder="z.B. Berlin, 12.11.2026"
+                      placeholder={t('z.B. Berlin, 12.11.2026', 'e.g. Berlin, 2026-11-12')}
                       className="h-8 w-full rounded-md border bg-background px-2.5 text-xs"
                     />
                   </label>
                 </div>
 
                 <label className="block space-y-1">
-                  <span className="font-medium text-foreground">Freitext / Bemerkung auf dem Antrag</span>
+                  <span className="font-medium text-foreground">{t('Freitext / Bemerkung auf dem Antrag', 'Custom note / comment on request')}</span>
                   <textarea
                     rows={2}
                     maxLength={800}
                     value={draft.customNote}
                     onChange={e => updateField('customNote', e.target.value)}
-                    placeholder="z.B. Bitte um Genehmigung meiner Jahresurlaubsplanung. Vertretung ist im Team abgestimmt."
+                    placeholder={t(
+                      'z.B. Bitte um Genehmigung meiner Jahresurlaubsplanung. Vertretung ist im Team abgestimmt.',
+                      'e.g. Please approve my annual leave request. Backup coverage has been coordinated with the team.',
+                    )}
                     className="w-full rounded-md border bg-background p-2 text-xs"
                   />
                 </label>
@@ -357,12 +365,12 @@ export function ApprovalSheetDialog({
             {activeTab === 'layout' && (
               <div className="space-y-3 rounded-xl border bg-card p-3.5">
                 <div className="space-y-1.5">
-                  <span className="font-semibold text-foreground block">Kopfzeilen-Design</span>
+                  <span className="font-semibold text-foreground block">{t('Kopfzeilen-Design', 'Header design')}</span>
                   <div className="grid grid-cols-3 gap-1.5">
                     {([
-                      { id: 'classic', label: 'Klassisch (HR)' },
-                      { id: 'modern', label: 'Modern (Dunkel)' },
-                      { id: 'minimal', label: 'Minimal' },
+                      { id: 'classic', label: t('Klassisch (HR)', 'Classic (HR)') },
+                      { id: 'modern', label: t('Modern (Dunkel)', 'Modern (Dark)') },
+                      { id: 'minimal', label: t('Minimal', 'Minimal') },
                     ] as const).map(opt => (
                       <button
                         key={opt.id}
@@ -381,79 +389,79 @@ export function ApprovalSheetDialog({
                 </div>
 
                 <div className="space-y-2 border-t pt-2.5">
-                  <span className="font-semibold text-foreground block">Sichtbare Bereiche &amp; Spalten</span>
+                  <span className="font-semibold text-foreground block">{t('Sichtbare Bereiche & Spalten', 'Visible sections & columns')}</span>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Urlaubskonto-Zusammenfassung im Kopfbereich</span>
+                    <span>{t('Urlaubskonto-Zusammenfassung im Kopfbereich', 'Leave balance summary in header')}</span>
                     <Switch
                       checked={draft.showSummaryBox}
                       onCheckedChange={v => updateField('showSummaryBox', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Bundesland &amp; Arbeitszeitmodell im Kopfbereich</span>
+                    <span>{t('Bundesland & Arbeitszeitmodell im Kopfbereich', 'Region & work schedule in header')}</span>
                     <Switch
                       checked={draft.showRegionAndWorkDays}
                       onCheckedChange={v => updateField('showRegionAndWorkDays', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Resturlaub aus Vorjahr ausweisen (falls vorhanden)</span>
+                    <span>{t('Resturlaub aus Vorjahr ausweisen (falls vorhanden)', 'Show prior-year carryover (if any)')}</span>
                     <Switch
                       checked={draft.showCarryoverInSummary}
                       onCheckedChange={v => updateField('showCarryoverInSummary', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Spalte „Kalenderwoche (KW)“</span>
+                    <span>{t('Spalte „Kalenderwoche (KW)“', 'Column "Calendar week (Wk)"')}</span>
                     <Switch
                       checked={draft.showCalendarWeek}
                       onCheckedChange={v => updateField('showCalendarWeek', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Spalte „Gleittage“</span>
+                    <span>{t('Spalte „Gleittage“', 'Column "Flex days"')}</span>
                     <Switch
                       checked={draft.showGleittage}
                       onCheckedChange={v => updateField('showGleittage', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Spalte „Vertretung / Bemerkung“</span>
+                    <span>{t('Spalte „Vertretung / Bemerkung“', 'Column "Backup / Note"')}</span>
                     <Switch
                       checked={draft.showSubstituteColumn}
                       onCheckedChange={v => updateField('showSubstituteColumn', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Spalte „Kalendertage inkl. WE/Feiertage“</span>
+                    <span>{t('Spalte „Kalendertage inkl. WE/Feiertage“', 'Column "Calendar days incl. weekends/holidays"')}</span>
                     <Switch
                       checked={draft.showCalendarDays}
                       onCheckedChange={v => updateField('showCalendarDays', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>12-Monats-Minikalender unter der Tabelle einblenden</span>
+                    <span>{t('12-Monats-Minikalender unter der Tabelle einblenden', 'Show 12-month mini calendar below table')}</span>
                     <Switch
                       checked={draft.showMiniCalendar}
                       onCheckedChange={v => updateField('showMiniCalendar', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>Unterschriftsfeld für Vorgesetzte/n</span>
+                    <span>{t('Unterschriftsfeld für Vorgesetzte/n', 'Manager signature line')}</span>
                     <Switch
                       checked={draft.showSupervisorSignature}
                       onCheckedChange={v => updateField('showSupervisorSignature', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5">
-                    <span>3. Unterschriftsfeld für Personalabteilung (HR)</span>
+                    <span>{t('3. Unterschriftsfeld für Personalabteilung (HR)', '3rd signature line for HR')}</span>
                     <Switch
                       checked={draft.showHrSignature}
                       onCheckedChange={v => updateField('showHrSignature', v)}
                     />
                   </label>
                   <label className="flex items-center justify-between gap-2 py-0.5 text-muted-foreground">
-                    <span>Brückentage-Effizienz im Kopfbereich zeigen (für HR meist aus)</span>
+                    <span>{t('Brückentage-Effizienz im Kopfbereich zeigen (für HR meist aus)', 'Show bridge-day efficiency in header (usually off for HR)')}</span>
                     <Switch
                       checked={draft.showEfficiency}
                       onCheckedChange={v => updateField('showEfficiency', v)}
@@ -467,13 +475,13 @@ export function ApprovalSheetDialog({
               <div className="space-y-3 rounded-xl border bg-card p-3.5">
                 <div className="space-y-1.5">
                   <span className="font-semibold text-foreground block">
-                    Digitale Unterschrift auf dem Antrag
+                    {t('Digitale Unterschrift auf dem Antrag', 'Digital signature on request')}
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
                     {([
-                      { id: 'none', label: 'Handschriftlich (leer)' },
-                      { id: 'draw', label: 'Auf Pad zeichnen' },
-                      { id: 'type', label: 'Schreibschrift' },
+                      { id: 'none', label: t('Handschriftlich (leer)', 'Handwritten (blank)') },
+                      { id: 'draw', label: t('Auf Pad zeichnen', 'Draw on pad') },
+                      { id: 'type', label: t('Schreibschrift', 'Cursive text') },
                     ] as const).map(opt => (
                       <button
                         key={opt.id}
@@ -495,7 +503,7 @@ export function ApprovalSheetDialog({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-muted-foreground">
-                        Mit Maus, Touchpad oder Finger unterschreiben:
+                        {t('Mit Maus, Touchpad oder Finger unterschreiben:', 'Sign with mouse, trackpad, or finger:')}
                       </span>
                       <Button
                         type="button"
@@ -505,7 +513,7 @@ export function ApprovalSheetDialog({
                         className="h-7 px-2 text-xs text-destructive"
                       >
                         <Trash2 className="mr-1 h-3.5 w-3.5" />
-                        Löschen
+                        {t('Löschen', 'Clear')}
                       </Button>
                     </div>
                     <div className="rounded-lg border-2 border-dashed border-slate-300 bg-white p-1">
@@ -521,7 +529,10 @@ export function ApprovalSheetDialog({
                       />
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Deine gezeichnete Signatur wird verschlüsselt mit deinen Einstellungen synchronisiert, sodass du auf jedem Gerät sofort unterschriebene PDFs erzeugen kannst.
+                      {t(
+                        'Deine gezeichnete Signatur wird verschlüsselt mit deinen Einstellungen synchronisiert, sodass du auf jedem Gerät sofort unterschriebene PDFs erzeugen kannst.',
+                        'Your drawn signature is synced with your settings so you can generate signed PDFs on any device.',
+                      )}
                     </p>
                   </div>
                 )}
@@ -529,13 +540,13 @@ export function ApprovalSheetDialog({
                 {draft.signatureMode === 'type' && (
                   <div className="space-y-2">
                     <label className="block space-y-1">
-                      <span className="font-medium text-foreground">Gezeichneter Name (Schreibschrift)</span>
+                      <span className="font-medium text-foreground">{t('Gezeichneter Name (Schreibschrift)', 'Signed name (cursive)')}</span>
                       <input
                         type="text"
                         maxLength={120}
                         value={draft.signatureTypedText}
                         onChange={e => updateField('signatureTypedText', e.target.value)}
-                        placeholder={draft.employeeName || 'Max Mustermann'}
+                        placeholder={draft.employeeName || t('Max Mustermann', 'Jane Doe')}
                         className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                       />
                     </label>
@@ -544,7 +555,7 @@ export function ApprovalSheetDialog({
                         className="text-xl italic font-serif"
                         style={{ fontFamily: 'Georgia, "Times New Roman", cursive, serif' }}
                       >
-                        {draft.signatureTypedText.trim() || draft.employeeName.trim() || 'Max Mustermann'}
+                        {draft.signatureTypedText.trim() || draft.employeeName.trim() || t('Max Mustermann', 'Jane Doe')}
                       </span>
                     </div>
                   </div>
@@ -552,7 +563,10 @@ export function ApprovalSheetDialog({
 
                 {draft.signatureMode === 'none' && (
                   <p className="text-muted-foreground leading-relaxed">
-                    Das Unterschriftsfeld bleibt frei, damit du das ausgedruckte Formular klassisch per Stift unterschreiben kannst.
+                    {t(
+                      'Das Unterschriftsfeld bleibt frei, damit du das ausgedruckte Formular klassisch per Stift unterschreiben kannst.',
+                      'The signature line stays blank so you can sign the printed form by hand.',
+                    )}
                   </p>
                 )}
               </div>
@@ -568,7 +582,7 @@ export function ApprovalSheetDialog({
                   onSaveConfig(DEFAULT_APPROVAL_SHEET_CONFIG)
                 }}
               >
-                Auf Standard zurücksetzen
+                {t('Auf Standard zurücksetzen', 'Reset to defaults')}
               </Button>
               <Button
                 type="button"
@@ -579,7 +593,7 @@ export function ApprovalSheetDialog({
                 className="gap-1.5"
               >
                 <Printer className="h-4 w-4" />
-                Jetzt drucken / Als PDF speichern
+                {t('Jetzt drucken / Als PDF speichern', 'Print / Save as PDF')}
               </Button>
             </div>
           </div>
@@ -587,8 +601,8 @@ export function ApprovalSheetDialog({
           {/* Right Column: Live A4 Preview */}
           <div className="lg:col-span-7 space-y-2">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-semibold uppercase tracking-wider">Live-Druckvorschau (DIN A4)</span>
-              <span>Genau so erscheint das Dokument im Druck &amp; PDF</span>
+              <span className="font-semibold uppercase tracking-wider">{t('Live-Druckvorschau (DIN A4)', 'Live Print Preview (A4)')}</span>
+              <span>{t('Genau so erscheint das Dokument im Druck & PDF', 'This matches how the document prints & exports to PDF')}</span>
             </div>
             <div className="max-h-[68vh] overflow-y-auto rounded-xl bg-slate-200/70 dark:bg-slate-900/70 p-3 sm:p-5">
               <ApprovalSheetDocument

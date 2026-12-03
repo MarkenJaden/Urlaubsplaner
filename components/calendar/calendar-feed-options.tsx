@@ -1,5 +1,6 @@
 'use client'
 
+import { useLanguage } from '@/components/i18n/language-provider'
 import { Switch } from '@/components/ui/switch'
 import type { PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
 
@@ -20,6 +21,7 @@ export function CalendarFeedOptions({
   onUpdate,
   compact = false,
 }: CalendarFeedOptionsProps) {
+  const { t } = useLanguage()
   const includeVacations = prefs.feedIncludeVacations ?? true
   const includeGleittage = prefs.feedIncludeGleittage ?? true
   const includeNotes = Boolean(prefs.feedIncludeNotes)
@@ -38,28 +40,28 @@ export function CalendarFeedOptions({
     <div className="space-y-2">
       <div className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${compact ? 'text-xs' : 'text-sm'}`}>
         <label className={itemClass}>
-          <span>🌴 Urlaubstage</span>
+          <span>🌴 {t('Urlaubstage', 'Vacation days')}</span>
           <Switch
             checked={includeVacations}
             onCheckedChange={checked => onUpdate({ feedIncludeVacations: checked })}
           />
         </label>
         <label className={itemClass}>
-          <span>⏰ Gleittage</span>
+          <span>⏰ {t('Gleittage', 'Flex days')}</span>
           <Switch
             checked={includeGleittage}
             onCheckedChange={checked => onUpdate({ feedIncludeGleittage: checked })}
           />
         </label>
         <label className={itemClass}>
-          <span>📝 Meine Notizen</span>
+          <span>📝 {t('Meine Notizen', 'My notes')}</span>
           <Switch
             checked={includeNotes}
             onCheckedChange={checked => onUpdate({ feedIncludeNotes: checked })}
           />
         </label>
         <label className={itemClass}>
-          <span>🔒 Notiz-Texte zeigen</span>
+          <span>🔒 {t('Notiz-Texte zeigen', 'Show note texts')}</span>
           <Switch
             checked={includeNoteTitles}
             disabled={!includeNotes}
@@ -67,7 +69,7 @@ export function CalendarFeedOptions({
           />
         </label>
         <label className={itemClass}>
-          <span>🎉 Feiertage ({regionLabel})</span>
+          <span>🎉 {t('Feiertage', 'Public holidays')} ({regionLabel})</span>
           <Switch
             checked={includePublic}
             disabled={!locationReady}
@@ -75,7 +77,7 @@ export function CalendarFeedOptions({
           />
         </label>
         <label className={itemClass}>
-          <span>🏫 Schulferien ({regionLabel})</span>
+          <span>🏫 {t('Schulferien', 'School holidays')} ({regionLabel})</span>
           <Switch
             checked={includeSchool}
             disabled={!locationReady}
@@ -83,7 +85,7 @@ export function CalendarFeedOptions({
           />
         </label>
         <label className={`${itemClass} sm:col-span-2`}>
-          <span>🌉 Brückentag-Empfehlungen ({regionLabel})</span>
+          <span>🌉 {t('Brückentag-Empfehlungen', 'Bridge day recommendations')} ({regionLabel})</span>
           <Switch
             checked={includeBridge}
             disabled={!locationReady}
@@ -91,7 +93,7 @@ export function CalendarFeedOptions({
           />
         </label>
         <label className={`${itemClass} sm:col-span-2`}>
-          <span>🤝 Geteilte Pläne einbeziehen ({sharedOverlays.length})</span>
+          <span>🤝 {t('Geteilte Pläne einbeziehen', 'Include shared plans')} ({sharedOverlays.length})</span>
           <Switch
             checked={includeSharedOverlays}
             disabled={sharedOverlays.length === 0}
@@ -103,7 +105,7 @@ export function CalendarFeedOptions({
       {includeSharedOverlays && sharedOverlays.length > 0 && (
         <div className="rounded-md border bg-background/70 p-2.5 space-y-1.5 text-xs">
           <span className="font-medium text-muted-foreground block">
-            Ausgewählte geteilte Pläne (leer = alle aktivierten):
+            {t('Ausgewählte geteilte Pläne (leer = alle aktivierten):', 'Selected shared plans (empty = all enabled):')}
           </span>
           <div className="flex flex-wrap gap-1.5">
             {sharedOverlays.map(ov => {
@@ -141,7 +143,10 @@ export function CalendarFeedOptions({
             })}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Tipp: Für eine eigene Kalenderfarbe in Google Kalender oder Outlook lege unten ein separates Abo nur für den geteilten Plan an.
+            {t(
+              'Tipp: Für eine eigene Kalenderfarbe in Google Kalender oder Outlook lege unten ein separates Abo nur für den geteilten Plan an.',
+              'Tip: For a separate calendar color in Google Calendar or Outlook, create a separate feed below just for the shared plan.',
+            )}
           </p>
         </div>
       )}

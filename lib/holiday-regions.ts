@@ -1,4 +1,4 @@
-import type { HolidayGroup, LocalizedText, Subdivision } from '@/types'
+import type { AppLanguage, HolidayGroup, LocalizedText, Subdivision } from '@/types'
 
 // Country → subdivision → holiday group, as modelled by OpenHolidays.
 // Groups split school holidays inside a country, e.g. NL-NO/NL-MI/NL-ZU or
@@ -17,7 +17,15 @@ export function isRegionCode(value: unknown, country?: string): value is string 
   return typeof value === 'string' && REGION_CODE.test(value) && (!country || value.startsWith(`${country}-`))
 }
 
-export function localizedName(name: LocalizedText[] | undefined, fallback = ''): string {
+export function localizedName(name: LocalizedText[] | undefined, fallback = '', lang: AppLanguage = 'de'): string {
+  if (lang === 'en') {
+    return (
+      name?.find(n => n.language === 'EN')?.text ??
+      name?.find(n => n.language === 'DE')?.text ??
+      name?.[0]?.text ??
+      fallback
+    )
+  }
   return name?.find(n => n.language === 'DE')?.text ?? name?.[0]?.text ?? fallback
 }
 

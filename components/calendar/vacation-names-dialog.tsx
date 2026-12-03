@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import { format, parseISO } from 'date-fns'
-import { de } from 'date-fns/locale'
 import { Check, Tag, X } from 'lucide-react'
+import { useLanguage } from '@/components/i18n/language-provider'
 import {
   Dialog,
   DialogContent,
@@ -25,19 +25,22 @@ interface VacationNamesDialogProps {
   onSaveBlockTitle: (dates: string[], type: EntryType, title: string | null) => void
 }
 
-const TYPE_META: Record<'vacation' | 'gleittag' | 'special', { label: string; dotClass: string; badgeClass: string }> = {
+const TYPE_META: Record<'vacation' | 'gleittag' | 'special', { deLabel: string; enLabel: string; dotClass: string; badgeClass: string }> = {
   vacation: {
-    label: 'Urlaub',
+    deLabel: 'Urlaub',
+    enLabel: 'Vacation',
     dotClass: 'bg-blue-600',
     badgeClass: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
   },
   gleittag: {
-    label: 'Gleittag',
+    deLabel: 'Gleittag',
+    enLabel: 'Flex day',
     dotClass: 'bg-purple-600',
     badgeClass: 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
   },
   special: {
-    label: 'Sonderurlaub',
+    deLabel: 'Sonderurlaub',
+    enLabel: 'Special leave',
     dotClass: 'bg-cyan-600',
     badgeClass: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300',
   },
@@ -51,6 +54,7 @@ export function VacationNamesDialog({
   workDays,
   onSaveBlockTitle,
 }: VacationNamesDialogProps) {
+  const { dateLocale, isEn, t } = useLanguage()
   const blocks = useMemo(() => {
     const yearEntries = entries.filter(
       e =>
@@ -90,17 +94,23 @@ export function VacationNamesDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Tag className="h-4 w-4 text-primary" />
-            Urlaub &amp; Zeiträume benennen ({year})
+            {t(`Urlaub & Zeiträume benennen (${year})`, `Name vacation & periods (${year})`)}
           </DialogTitle>
           <DialogDescription>
-            Gib deinen geplanten Zeiträumen eigene Namen (z.&nbsp;B. &bdquo;Urlaub Fuerteventura&ldquo; oder &bdquo;Freizeitparkurlaub&ldquo;). Sie erscheinen im Kalender, im Export und im Kalender-Abo.
+            {t(
+              'Gib deinen geplanten Zeiträumen eigene Namen (z.\u00A0B. „Urlaub Fuerteventura“ oder „Freizeitparkurlaub“). Sie erscheinen im Kalender, im Export und im Kalender-Abo.',
+              'Give your planned periods custom names (e.g. "Summer holiday Spain" or "City trip"). They appear in the calendar, exports, and calendar feeds.',
+            )}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto pr-1 space-y-2.5 py-1">
           {blocks.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-              Noch keine Urlaubs-, Gleittags- oder Sonderurlaubs-Einträge in {year} vorhanden.
+              {t(
+                `Noch keine Urlaubs-, Gleittags- oder Sonderurlaubs-Einträge in ${year} vorhanden.`,
+                `No vacation, flex day, or special leave entries in ${year} yet.`,
+              )}
             </p>
           ) : (
             blocks.map(block => {
@@ -111,8 +121,8 @@ export function VacationNamesDialog({
               const meta = TYPE_META[block.type as 'vacation' | 'gleittag' | 'special'] ?? TYPE_META.vacation
               const spanLabel =
                 block.startDate === block.endDate
-                  ? format(parseISO(block.startDate), 'dd.MM.yyyy (EE)', { locale: de })
-                  : `${format(parseISO(block.startDate), 'dd.MM.', { locale: de })} – ${format(parseISO(block.endDate), 'dd.MM.yyyy', { locale: de })}`
+                  ? format(parseISO(block.startDate), isEn ? 'MMM d, yyyy (EEE)' : 'dd.MM.yyyy (EE)', { locale: dateLocale })
+                  : `${format(parseISO(block.startDate), isEn ? 'MMM d' : 'dd.MM.', { locale: dateLocale })} – ${format(parseISO(block.endDate), isEn ? 'MMM d, yyyy' : 'dd.MM.yyyy', { locale: dateLocale })}`
 
               return (
                 <form
@@ -130,10 +140,10 @@ export function VacationNamesDialog({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Badge variant="outline" className={`px-1.5 py-0 text-[10px] ${meta.badgeClass}`}>
-                        {meta.label}
+                        {isEn ? meta.enLabel : meta.deLabel}
                       </Badge>
                       <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                        {block.daysCount} {block.daysCount === 1 ? 'Tag' : 'Tage'}
+                        {block.daysCount} {block.daysCount === 1 ? t('Tag', 'day') : t('Tage', 'days')}
                       </Badge>
                     </div>
                   </div>
@@ -144,8 +154,8 @@ export function VacationNamesDialog({
                       maxLength={500}
                       value={value}
                       onChange={e => setDrafts(prev => ({ ...prev, [key]: e.target.value }))}
-                      placeholder="z.B. Urlaub Fuerteventura, Freizeitparkurlaub…"
-                      aria-label={`Bezeichnung für ${spanLabel}`}
+                      placeholder={t('z.B. Urlaub Fuerteventura, Freizeitparkurlaub…', 'e.g. Summer trip, Family visit…')}
+                      aria-label={t(`Bezeichnung für ${spanLabel}`, `Label for ${spanLabel}`)}
                       className="h-8 flex-1 min-w-0 rounded-md border border-input bg-background px-2.5 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                     {currentTitle && !isDirty && (
@@ -155,8 +165,8 @@ export function VacationNamesDialog({
                         variant="ghost"
                         className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
                         onClick={() => handleClear(key, block.dates, block.type)}
-                        title="Bezeichnung entfernen"
-                        aria-label="Bezeichnung entfernen"
+                        title={t('Bezeichnung entfernen', 'Remove label')}
+                        aria-label={t('Bezeichnung entfernen', 'Remove label')}
                       >
                         <X className="h-3.5 w-3.5" />
                       </Button>
@@ -169,7 +179,7 @@ export function VacationNamesDialog({
                       className="h-8 px-2.5 gap-1 shrink-0"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Speichern</span>
+                      <span className="hidden sm:inline">{t('Speichern', 'Save')}</span>
                     </Button>
                   </div>
                 </form>

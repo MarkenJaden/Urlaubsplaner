@@ -5,6 +5,7 @@ import { Combobox } from '@/components/ui/combobox'
 import type { ComboboxOption } from '@/components/ui/combobox'
 import { getSubdivisionAliases } from '@/lib/subdivision-aliases'
 import { localizedName } from '@/lib/holiday-regions'
+import { useLanguage } from '@/components/i18n/language-provider'
 import type { Country, HolidayGroup, Subdivision } from '@/types'
 
 export interface LocationFieldsProps {
@@ -26,59 +27,60 @@ export function LocationFields({
   subdivisions, subdivision, onSubdivisionChange,
   groups, holidayGroup, onHolidayGroupChange,
 }: LocationFieldsProps) {
-  const regionNoun = country === 'DE' ? 'Bundesland' : 'Region'
+  const { language, t } = useLanguage()
+  const regionNoun = country === 'DE' ? t('Bundesland', 'State') : t('Region', 'Region')
   const countryOptions: ComboboxOption[] = useMemo(() =>
-    countries.map(c => ({ value: c.isoCode, label: localizedName(c.name, c.isoCode), aliases: [c.isoCode] })),
-  [countries])
+    countries.map(c => ({ value: c.isoCode, label: localizedName(c.name, c.isoCode, language), aliases: [c.isoCode] })),
+  [countries, language])
   const subdivisionOptions: ComboboxOption[] = useMemo(() =>
-    subdivisions.map(s => ({ value: s.code, label: localizedName(s.name, s.shortName ?? s.code), aliases: [s.shortName, ...getSubdivisionAliases(s.code)].filter(Boolean) as string[] })),
-  [subdivisions])
+    subdivisions.map(s => ({ value: s.code, label: localizedName(s.name, s.shortName ?? s.code, language), aliases: [s.shortName, ...getSubdivisionAliases(s.code)].filter(Boolean) as string[] })),
+  [subdivisions, language])
   const groupOptions: ComboboxOption[] = useMemo(() =>
-    groups.map(g => ({ value: g.code, label: localizedName(g.name, g.code), aliases: [g.code, g.shortName ?? ''] })),
-  [groups])
+    groups.map(g => ({ value: g.code, label: localizedName(g.name, g.code, language), aliases: [g.code, g.shortName ?? ''] })),
+  [groups, language])
 
   return (
     <>
       {countryOptions.length > 0 && (
         <div>
-          <label className="text-xs text-muted-foreground mb-1 block">Mein Land</label>
+          <label className="text-xs text-muted-foreground mb-1 block">{t('Mein Land', 'My Country')}</label>
           <Combobox
             options={countryOptions}
             value={country}
             onChange={onCountryChange}
-            placeholder="Land wählen..."
-            searchPlaceholder="z.B. Niederlande, NL..."
-            emptyText="Kein Land gefunden"
+            placeholder={t('Land wählen...', 'Select country...')}
+            searchPlaceholder={t('z.B. Niederlande, NL...', 'e.g. Germany, DE, NL...')}
+            emptyText={t('Kein Land gefunden', 'No country found')}
           />
         </div>
       )}
 
       {subdivisions.length > 0 && (
         <div>
-          <label className="text-xs text-muted-foreground mb-1 block">Mein {regionNoun}</label>
+          <label className="text-xs text-muted-foreground mb-1 block">{t(`Mein ${regionNoun}`, `My ${regionNoun}`)}</label>
           <Combobox
             options={subdivisionOptions}
             value={subdivision}
             onChange={onSubdivisionChange}
-            placeholder={`${regionNoun} wählen...`}
-            searchPlaceholder={country === 'DE' ? 'z.B. NRW, Bayern...' : 'Suchen...'}
-            emptyText="Keine Region gefunden"
+            placeholder={t(`${regionNoun} wählen...`, `Select ${regionNoun.toLowerCase()}...`)}
+            searchPlaceholder={country === 'DE' ? t('z.B. NRW, Bayern...', 'e.g. Bavaria, NRW...') : t('Suchen...', 'Search...')}
+            emptyText={t('Keine Region gefunden', 'No region found')}
           />
         </div>
       )}
 
       {groups.length > 0 && (
         <div>
-          <label className="text-xs text-muted-foreground mb-1 block">Ferienregion / Schulart</label>
+          <label className="text-xs text-muted-foreground mb-1 block">{t('Ferienregion / Schulart', 'School holiday region / type')}</label>
           <Combobox
             options={groupOptions}
             value={holidayGroup}
             onChange={onHolidayGroupChange}
-            placeholder="Ferienregion wählen..."
-            searchPlaceholder="z.B. Nord, Mitte, Süd..."
-            emptyText="Keine Ferienregion gefunden"
+            placeholder={t('Ferienregion wählen...', 'Select holiday region...')}
+            searchPlaceholder={t('z.B. Nord, Mitte, Süd...', 'e.g. North, Central, South...')}
+            emptyText={t('Keine Ferienregion gefunden', 'No holiday region found')}
           />
-          <p className="text-xs text-muted-foreground mt-0.5">Bestimmt, welche Schulferien für dich gelten.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{t('Bestimmt, welche Schulferien für dich gelten.', 'Determines which school holidays apply to you.')}</p>
         </div>
       )}
     </>

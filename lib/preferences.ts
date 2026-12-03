@@ -1,5 +1,6 @@
 import type { ApprovalSheetConfig, CalendarViewMode, EntryType, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
 import { DEFAULT_COUNTRY, isCountryCode, isRegionCode } from './holiday-regions'
+import { isValidLanguage } from './i18n'
 
 export const VALID_CALENDAR_VIEWS = new Set<CalendarViewMode>(['grid', 'company', 'linear', 'quarter', 'timeline'])
 
@@ -194,6 +195,7 @@ export function parsePreferences(input: unknown): PreferencesPatch | null {
     else if (key === 'flexHoursPerDay') { if (!validBudget(value, 24) || value === 0) return null }
     else if (key === 'lastOpenedYear') { if (!isValidCalendarYear(value)) return null }
     else if (key === 'calendarView') { if (!isValidCalendarView(value)) return null }
+    else if (key === 'language') { if (!isValidLanguage(value)) return null }
     else if (key === 'workDays') {
       if (!validWorkDays(value)) return null
       result[key] = [...new Set(value)].sort((a, b) => a - b)

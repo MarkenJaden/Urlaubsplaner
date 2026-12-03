@@ -6,7 +6,9 @@ import { SessionContext, signOut } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { Settings, LogOut, LogIn, BarChart3 } from 'lucide-react'
 import { useProfile } from '@/hooks/use-profile'
+import { useLanguage } from '@/components/i18n/language-provider'
 import { ThemeToggle } from './theme-toggle'
+import { LanguageToggle } from './language-toggle'
 
 interface HeaderProps {
   isLoggedIn?: boolean
@@ -18,6 +20,7 @@ export function Header({ isLoggedIn: isLoggedInProp, isAdmin }: HeaderProps) {
   const isLoggedIn = isLoggedInProp ?? (sessionCtx?.status === 'authenticated')
   const profile = useProfile(isLoggedIn)
   const showAdmin = Boolean(isAdmin ?? profile.data?.isAdmin)
+  const { t } = useLanguage()
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 pt-[env(safe-area-inset-top,0px)] print:hidden">
@@ -25,13 +28,13 @@ export function Header({ isLoggedIn: isLoggedInProp, isAdmin }: HeaderProps) {
         <div className="flex min-w-0 items-center gap-2 sm:gap-4">
           <Link href="/" className="flex shrink-0 items-center gap-1.5 text-[15px] font-semibold whitespace-nowrap sm:gap-2 sm:text-lg">
             <img src="/icon.svg" alt="" width={28} height={28} className="h-6 w-6 shrink-0 sm:h-7 sm:w-7" />
-            <span>Urlaubsplaner</span>
+            <span>{t('Urlaubsplaner', 'Vacation Planner')}</span>
           </Link>
           <Link
             href="/brueckentage"
             className="hidden md:inline-flex items-center text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
-            Brückentage &amp; Bundesländer
+            {t('Brückentage & Bundesländer', 'Bridge Days & Regions')}
           </Link>
         </div>
 
@@ -39,41 +42,43 @@ export function Header({ isLoggedIn: isLoggedInProp, isAdmin }: HeaderProps) {
           <Link
             href="/brueckentage"
             className="hidden min-[420px]:inline-flex min-h-9 items-center rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors md:hidden"
-            aria-label="Brückentage & Bundesländer"
+            aria-label={t('Brückentage & Bundesländer', 'Bridge Days & Regions')}
           >
-            Brückentage
+            {t('Brückentage', 'Bridge Days')}
           </Link>
           {isLoggedIn ? (
             <>
               {showAdmin && (
-                <Button variant="ghost" size="icon" asChild aria-label="Admin-Dashboard">
+                <Button variant="ghost" size="icon" asChild aria-label={t('Admin-Dashboard', 'Admin Dashboard')}>
                   <Link href="/admin">
                     <BarChart3 className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </Button>
               )}
-              <Button variant="ghost" size="icon" asChild aria-label="Einstellungen">
+              <Button variant="ghost" size="icon" asChild aria-label={t('Einstellungen', 'Settings')}>
                 <Link href="/settings">
                   <Settings className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
+              <LanguageToggle />
               <ThemeToggle />
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => signOut({ callbackUrl: '/' })}
-                aria-label="Abmelden"
+                aria-label={t('Abmelden', 'Sign out')}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
               </Button>
             </>
           ) : (
             <>
+              <LanguageToggle />
               <ThemeToggle />
               <Button variant="ghost" size="sm" className="h-9 px-2 text-xs sm:px-3 sm:text-sm" asChild>
                 <Link href="/login">
                   <LogIn className="h-4 w-4" aria-hidden="true" />
-                  <span>Anmelden</span>
+                  <span>{t('Anmelden', 'Sign in')}</span>
                 </Link>
               </Button>
             </>

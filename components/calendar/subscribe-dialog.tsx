@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
+import { useLanguage } from '@/components/i18n/language-provider'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -33,8 +34,10 @@ export function SubscribeDialog({
   sharedOverlays: propOverlays,
   year,
   locationReady,
-  regionLabel = 'meiner Region',
+  regionLabel,
 }: SubscribeDialogProps) {
+  const { t } = useLanguage()
+  const resolvedRegionLabel = regionLabel ?? t('meiner Region', 'my region')
   const profile = useProfile(isLoggedIn)
   const updatePrefs = useUpdatePreferences()
   const queryClient = useQueryClient()
@@ -65,7 +68,7 @@ export function SubscribeDialog({
     ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`
     : ''
   const outlookWebUrl = calendarUrl
-    ? `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(calendarUrl)}&name=${encodeURIComponent('Urlaubsplaner')}`
+    ? `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(calendarUrl)}&name=${encodeURIComponent(t('Urlaubsplaner', 'Vacation Planner'))}`
     : ''
 
   async function copyUrl() {
@@ -75,24 +78,27 @@ export function SubscribeDialog({
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      setError('Kopieren nicht möglich. Bitte markiere den Link manuell.')
+      setError(t('Kopieren nicht möglich. Bitte markiere den Link manuell.', 'Could not copy. Please select the link manually.'))
     }
   }
 
   async function rotateToken() {
-    if (!confirm('Der bisherige Kalender-Link wird ungültig. Du musst das Abo auf deinen Geräten anschließend neu einrichten. Fortfahren?')) return
+    if (!confirm(t(
+      'Der bisherige Kalender-Link wird ungültig. Du musst das Abo auf deinen Geräten anschließend neu einrichten. Fortfahren?',
+      'Your existing calendar link will become invalid. You will need to re-subscribe on your devices. Continue?',
+    ))) return
     setBusy(true)
     setError('')
     try {
       const response = await fetch('/api/calendar/token', { method: 'POST' })
-      if (!response.ok) throw new Error('Kalender-Link konnte nicht erneuert werden.')
+      if (!response.ok) throw new Error(t('Kalender-Link konnte nicht erneuert werden.', 'Calendar link could not be renewed.'))
       const data = await response.json()
       queryClient.setQueryData<UserProfile>(['profile'], previous =>
         previous ? { ...previous, calendarToken: data.calendarToken } : previous,
       )
       await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verbindung fehlgeschlagen.')
+      setError(err instanceof Error ? err.message : t('Verbindung fehlgeschlagen.', 'Connection failed.'))
     } finally {
       setBusy(false)
     }
@@ -122,10 +128,13 @@ export function SubscribeDialog({
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
-          <CalendarDays className="h-5 w-5 text-primary" /> Kalender abonnieren &amp; verbinden
+          <CalendarDays className="h-5 w-5 text-primary" /> {t('Kalender abonnieren & verbinden', 'Subscribe & connect calendar')}
         </DialogTitle>
         <p className="text-sm text-muted-foreground mb-3">
-          Binde deine Urlaubsplanung direkt in Google Kalender, Apple Kalender oder Outlook ein – als Gesamt-Feed oder aufgeteilt in mehrere Kalender mit eigenen Einstellungen.
+          {t(
+            'Binde deine Urlaubsplanung direkt in Google Kalender, Apple Kalender oder Outlook ein – als Gesamt-Feed oder aufgeteilt in mehrere Kalender mit eigenen Einstellungen.',
+            'Connect your vacation plan directly to Google Calendar, Apple Calendar, or Outlook – as one combined feed or split into multiple calendars with custom filters.',
+          )}
         </p>
 
         {isLoggedIn ? (
@@ -138,19 +147,22 @@ export function SubscribeDialog({
 
             <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-                1. Haupt-Kalender-Abo konfigurieren
+                {t('1. Haupt-Kalender-Abo konfigurieren', '1. Configure main calendar feed')}
               </span>
               <CalendarFeedOptions
                 prefs={prefs}
                 sharedOverlays={sharedOverlays}
                 locationReady={locationReady}
-                regionLabel={regionLabel}
+                regionLabel={resolvedRegionLabel}
                 onUpdate={patch => updatePrefs.mutate(patch)}
                 compact
               />
               {!locationReady && (
                 <p className="text-[11px] text-muted-foreground">
-                  Wähle zuerst dein Bundesland / deine Region, um Feiertage, Schulferien und Brückentage im Abo einzuschließen.
+                  {t(
+                    'Wähle zuerst dein Bundesland / deine Region, um Feiertage, Schulferien und Brückentage im Abo einzuschließen.',
+                    'Select your state/region first to include public holidays, school holidays, and bridge days in your feed.',
+                  )}
                 </p>
               )}
             </div>
@@ -158,33 +170,33 @@ export function SubscribeDialog({
             {/* Direct Subscription Buttons */}
             <div className="space-y-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-                2. Haupt-Feed direkt mit deinem Kalender verbinden
+                {t('2. Haupt-Feed direkt mit deinem Kalender verbinden', '2. Connect main feed directly to your calendar')}
               </span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {googleCalendarUrl && (
                   <Button asChild className="w-full justify-start bg-blue-600 hover:bg-blue-700 text-white">
                     <a href={googleCalendarUrl} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-4 w-4" /> In Google Kalender abonnieren
+                      <ExternalLink className="h-4 w-4" /> {t('In Google Kalender abonnieren', 'Subscribe in Google Calendar')}
                     </a>
                   </Button>
                 )}
                 {webcalUrl && (
                   <Button asChild variant="secondary" className="w-full justify-start">
                     <a href={webcalUrl}>
-                      <ExternalLink className="h-4 w-4" /> In Apple Kalender öffnen
+                      <ExternalLink className="h-4 w-4" /> {t('In Apple Kalender öffnen', 'Open in Apple Calendar')}
                     </a>
                   </Button>
                 )}
                 {outlookWebUrl && (
                   <Button asChild variant="outline" className="w-full justify-start">
                     <a href={outlookWebUrl} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-4 w-4" /> In Outlook.com abonnieren
+                      <ExternalLink className="h-4 w-4" /> {t('In Outlook.com abonnieren', 'Subscribe in Outlook.com')}
                     </a>
                   </Button>
                 )}
                 <Button variant="outline" onClick={copyUrl} className="w-full justify-start">
                   {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
-                  {copied ? 'Abo-Link kopiert!' : 'Abo-Link kopieren'}
+                  {copied ? t('Abo-Link kopiert!', 'Feed link copied!') : t('Abo-Link kopieren', 'Copy feed link')}
                 </Button>
               </div>
             </div>
@@ -192,7 +204,7 @@ export function SubscribeDialog({
             {/* Link Input */}
             <div>
               <label htmlFor="sub-dialog-link" className="block text-xs font-medium text-muted-foreground mb-1">
-                Dein persönlicher Haupt-Feed (iCal / Webcal)
+                {t('Dein persönlicher Haupt-Feed (iCal / Webcal)', 'Your personal main feed (iCal / Webcal)')}
               </label>
               <input
                 id="sub-dialog-link"
@@ -205,10 +217,10 @@ export function SubscribeDialog({
             <div className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                Privater Link – bitte nur in deinen eigenen Kalender-Apps eintragen.
+                {t('Privater Link – bitte nur in deinen eigenen Kalender-Apps eintragen.', 'Private link – only add it to your own calendar apps.')}
               </span>
               <Button variant="ghost" size="sm" disabled={busy} onClick={rotateToken}>
-                <RefreshCw className="h-3.5 w-3.5" /> Link erneuern
+                <RefreshCw className="h-3.5 w-3.5" /> {t('Link erneuern', 'Renew link')}
               </Button>
             </div>
 
@@ -218,25 +230,28 @@ export function SubscribeDialog({
               sharedOverlays={sharedOverlays}
               origin={origin}
               locationReady={locationReady}
-              regionLabel={regionLabel}
+              regionLabel={resolvedRegionLabel}
             />
           </div>
         ) : (
           <div className="space-y-4 text-sm">
             <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 space-y-2">
               <p className="font-medium text-foreground">
-                💡 Live-Synchronisierung mit Google Kalender, Apple &amp; Outlook
+                💡 {t('Live-Synchronisierung mit Google Kalender, Apple & Outlook', 'Live sync with Google Calendar, Apple & Outlook')}
               </p>
               <p className="text-xs text-muted-foreground">
-                Für automatische Kalender-Abos (auch mehrere getrennte Kalender für Urlaub, Ferien oder Team-Übersicht) benötigst du ein kostenloses Konto.
+                {t(
+                  'Für automatische Kalender-Abos (auch mehrere getrennte Kalender für Urlaub, Ferien oder Team-Übersicht) benötigst du ein kostenloses Konto.',
+                  'To use automatic calendar subscriptions (including multiple separate feeds for vacation, school holidays, or team overview), you need a free account.',
+                )}
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button size="sm" asChild>
-                  <Link href="/register">Kostenloses Konto erstellen</Link>
+                  <Link href="/register">{t('Kostenloses Konto erstellen', 'Create free account')}</Link>
                 </Button>
                 <Button size="sm" variant="outline" asChild>
                   <Link href="/login">
-                    <LogIn className="h-3.5 w-3.5" /> Anmelden
+                    <LogIn className="h-3.5 w-3.5" /> {t('Anmelden', 'Sign in')}
                   </Link>
                 </Button>
               </div>
@@ -244,34 +259,34 @@ export function SubscribeDialog({
 
             <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">
-                Oder: Aktuellen Stand als .ics-Kalenderdatei herunterladen
+                {t('Oder: Aktuellen Stand als .ics-Kalenderdatei herunterladen', 'Or: Download current plan as .ics calendar file')}
               </span>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
-                  <span>🌴 Urlaubstage</span>
+                  <span>🌴 {t('Urlaubstage', 'Vacation days')}</span>
                   <Switch checked={guestVacations} onCheckedChange={setGuestVacations} />
                 </label>
                 <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
-                  <span>⏰ Gleittage</span>
+                  <span>⏰ {t('Gleittage', 'Flex days')}</span>
                   <Switch checked={guestGleittage} onCheckedChange={setGuestGleittage} />
                 </label>
                 <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
-                  <span>📝 Notizen</span>
+                  <span>📝 {t('Notizen', 'Notes')}</span>
                   <Switch checked={guestNotes} onCheckedChange={setGuestNotes} />
                 </label>
                 <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
-                  <span>🔒 Notiz-Texte</span>
+                  <span>🔒 {t('Notiz-Texte', 'Note texts')}</span>
                   <Switch checked={guestNoteTitles} disabled={!guestNotes} onCheckedChange={setGuestNoteTitles} />
                 </label>
                 {sharedOverlays.length > 0 && (
                   <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 col-span-2">
-                    <span>🤝 Geteilte Pläne ({sharedOverlays.filter(o => o.enabled !== false).length})</span>
+                    <span>🤝 {t('Geteilte Pläne', 'Shared plans')} ({sharedOverlays.filter(o => o.enabled !== false).length})</span>
                     <Switch checked={guestSharedOverlays} onCheckedChange={setGuestSharedOverlays} />
                   </label>
                 )}
               </div>
               <Button variant="secondary" onClick={handleGuestDownloadICS} className="w-full mt-2">
-                <Download className="h-4 w-4" /> ICS-Kalenderdatei für {year} herunterladen
+                <Download className="h-4 w-4" /> {t(`ICS-Kalenderdatei für ${year} herunterladen`, `Download ICS calendar file for ${year}`)}
               </Button>
             </div>
           </div>

@@ -77,9 +77,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { parsePreferences, parseEntry, countryChangePatch, mergeSharedOverlays, isValidCalendarView, isValidCalendarYear } from '@/lib/preferences'
+import { useLanguage } from '@/components/i18n/language-provider'
+import { SHORT_MONTH_NAMES } from '@/lib/i18n'
 import { parseISO, format, eachDayOfInterval, differenceInCalendarDays } from 'date-fns'
-import { de } from 'date-fns/locale'
-import type { CalendarViewMode, EntryType, Holiday, LocalConfig, PartnerPlanningMode, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
+import type { AppLanguage, CalendarViewMode, EntryType, Holiday, LocalConfig, PartnerPlanningMode, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
 import type { DayInfo, SharedDayItem } from '@/components/calendar/day-cell'
 
 interface CalendarClientProps {
@@ -95,7 +96,6 @@ interface CalendarClientProps {
 const SHARED_OVERLAYS_STORAGE_KEY = 'urlaubsplaner_shared_overlays_v1'
 const GUEST_IMPORT_DISMISSED_KEY = 'urlaubsplaner_guest_import_dismissed_v1'
 const OVERLAY_COLORS = ['#0d9488', '#db2777', '#7c3aed', '#ea580c', '#0284c7']
-const SHORT_MONTH_LABELS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
 
 function getDateKey(date: Date): string {
   return format(date, 'yyyy-MM-dd')
@@ -109,8 +109,8 @@ function getHolidayForDate(holidays: Holiday[], date: Date): Holiday | undefined
   })
 }
 
-function getHolidayName(h: Holiday): string {
-  return localizedName(h.name)
+function getHolidayName(h: Holiday, lang: AppLanguage = 'de'): string {
+  return localizedName(h.name, '', lang)
 }
 
 function shiftIsoDate(dateStr: string, deltaDays: number, year: number): string {
@@ -144,6 +144,7 @@ function hasVisibleDayInfo(day: DayInfo | null): boolean {
 }
 
 function DayInfoDetails({ day }: { day: DayInfo }) {
+  const { language, dateLocale, t } = useLanguage()
   const viewerHasVacationOrFlex = day.entry?.type === 'vacation' || day.entry?.type === 'gleittag' || day.entry?.type === 'special'
   const partnerHasFree = Boolean(
     day.sharedItems?.some(s => s.type === 'vacation' || s.type === 'gleittag' || s.type === 'special' || s.type === 'off_day'),
@@ -151,14 +152,14 @@ function DayInfoDetails({ day }: { day: DayInfo }) {
 
   return (
     <>
-      <p className="font-semibold">{format(day.date, 'dd.MM.yyyy (EEEE)', { locale: de })}</p>
+      <p className="font-semibold">{format(day.date, language === 'en' ? 'yyyy-MM-dd (EEEE)' : 'dd.MM.yyyy (EEEE)', { locale: dateLocale })}</p>
       {day.suggestionPreview && (
         <div className="my-1 rounded-md border border-teal-500/40 bg-teal-500/10 p-1.5 text-xs text-teal-700 dark:text-teal-300">
-          <p className="font-semibold">✨ Vorschlag: {day.suggestionPreview.label}</p>
+          <p className="font-semibold">✨ {t('Vorschlag:', 'Suggestion:')} {day.suggestionPreview.label}</p>
           <p>
-            {formatDays(day.suggestionPreview.cost)} UT → <strong>{day.suggestionPreview.freeDaysGained} Tage frei</strong> ({day.suggestionPreview.efficiency.toFixed(1)}x Effizienz)
+            {formatDays(day.suggestionPreview.cost, language)} {t('UT', 'd')} → <strong>{day.suggestionPreview.freeDaysGained} {t('Tage frei', 'days off')}</strong> ({day.suggestionPreview.efficiency.toFixed(1)}x {t('Effizienz', 'efficiency')})
           </p>
-          <p className="text-[10px] opacity-85">Ziehe ◀ / ▶ an den Enden oder verschiebe den Block direkt im Kalender.</p>
+          <p className="text-[10px] opacity-85">{t('Ziehe ◀ / ▶ an den Enden oder verschiebe den Block direkt im Kalender.', 'Drag ◀ / ▶ on ends to resize or drag the block to move it.')}</p>
         </div>
       )}
       {day.publicHoliday && (
@@ -167,39 +168,39 @@ function DayInfoDetails({ day }: { day: DayInfo }) {
             <span>🎉 {day.publicHoliday}</span>
             {day.isPublicHolidayRegional && (
               <span className="text-[10px] rounded bg-emerald-500/15 px-1 py-0.5 text-emerald-700 dark:text-emerald-300 font-semibold">
-                Bundesland-Feiertag
+                {t('Bundesland-Feiertag', 'Regional Holiday')}
               </span>
             )}
           </div>
           {day.entry?.type === 'vacation' && (
             <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              ✓ 0 Urlaubstage abgezogen
+              {t('✓ 0 Urlaubstage abgezogen', '✓ 0 vacation days deducted')}
             </p>
           )}
           {day.entry?.type === 'gleittag' && (
             <p className="text-[11px] text-muted-foreground">
-              Hinweis: Gleittag fällt auf einen gesetzlichen Feiertag.
+              {t('Hinweis: Gleittag fällt auf einen gesetzlichen Feiertag.', 'Note: Flex day falls on a public holiday.')}
             </p>
           )}
         </div>
       )}
       {day.schoolHoliday && (
         <p className="text-sky-600 dark:text-sky-400 font-medium">
-          🏫 Eigene Schulferien: {day.schoolHoliday}
-          {day.entry?.type === 'vacation' && <span className="ml-1 text-[11px] text-sky-500 dark:text-sky-300">(im Urlaubszeitraum)</span>}
+          🏫 {t('Eigene Schulferien:', 'School holidays:')} {day.schoolHoliday}
+          {day.entry?.type === 'vacation' && <span className="ml-1 text-[11px] text-sky-500 dark:text-sky-300">{t('(im Urlaubszeitraum)', '(during vacation)')}</span>}
         </p>
       )}
       {day.isBridgeDay && day.bridgeDayInfo && (
         <div className="text-orange-500">
-          <p>🌉 Brückentag</p>
-          <p className="text-xs">Verbindet {day.bridgeDayInfo.connectsBeforeName} mit {day.bridgeDayInfo.connectsAfterName}</p>
-          <p className="text-xs font-medium">1 Tag Urlaub → {day.bridgeDayInfo.freeDaysGained} Tage frei</p>
+          <p>🌉 {t('Brückentag', 'Bridge day')}</p>
+          <p className="text-xs">{t('Verbindet', 'Connects')} {day.bridgeDayInfo.connectsBeforeName} {t('mit', 'with')} {day.bridgeDayInfo.connectsAfterName}</p>
+          <p className="text-xs font-medium">{t(`1 Tag Urlaub → ${day.bridgeDayInfo.freeDaysGained} Tage frei`, `1 day leave → ${day.bridgeDayInfo.freeDaysGained} days off`)}</p>
         </div>
       )}
-      {day.isBridgeDay && !day.bridgeDayInfo && <p className="text-orange-500">🌉 Brückentag</p>}
+      {day.isBridgeDay && !day.bridgeDayInfo && <p className="text-orange-500">🌉 {t('Brückentag', 'Bridge day')}</p>}
       {Boolean(day.comparisonStates?.length) && (
         <p className="mt-1 text-xs text-muted-foreground">
-          Ferien-Auslastung ({day.comparisonStates!.length} Regionen): {day.comparisonStates!.join(', ')}
+          {t('Ferien-Auslastung', 'Holiday density')} ({day.comparisonStates!.length} {t('Regionen', 'regions')}): {day.comparisonStates!.join(', ')}
         </p>
       )}
       {day.entry && (
@@ -215,24 +216,24 @@ function DayInfoDetails({ day }: { day: DayInfo }) {
           }
         >
           {day.entry.type === 'vacation'
-            ? `🌴 Geplanter Urlaub${day.entry.title ? `: ${day.entry.title}` : ''}`
+            ? `🌴 ${t('Geplanter Urlaub', 'Planned vacation')}${day.entry.title ? `: ${day.entry.title}` : ''}`
             : day.entry.type === 'gleittag'
-              ? `⏰ Geplanter Gleittag${day.entry.title ? `: ${day.entry.title}` : ''}`
+              ? `⏰ ${t('Geplanter Gleittag', 'Planned flex day')}${day.entry.title ? `: ${day.entry.title}` : ''}`
               : day.entry.type === 'special'
-                ? `✨ Sonderurlaub / Frei${day.entry.title ? `: ${day.entry.title}` : ''}`
-                : `📝 ${day.entry.title ?? 'Notiz'}`}
+                ? `✨ ${t('Sonderurlaub / Frei', 'Special leave / Off')}${day.entry.title ? `: ${day.entry.title}` : ''}`
+                : `📝 ${day.entry.title ?? t('Notiz', 'Note')}`}
         </p>
       )}
       {day.noteEntry && day.noteEntry !== day.entry && (
         <p className="text-xs text-muted-foreground">
-          📝 Notiz: {day.noteEntry.title ?? ''}
+          📝 {t('Notiz:', 'Note:')} {day.noteEntry.title ?? ''}
         </p>
       )}
       {Boolean(day.sharedItems?.length) && (
         <div className="mt-1.5 border-t pt-1.5 space-y-1">
           {viewerHasVacationOrFlex && partnerHasFree && (
             <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              🤝 Gemeinsam frei an diesem Tag
+              🤝 {t('Gemeinsam frei an diesem Tag', 'Jointly off on this day')}
             </p>
           )}
           {day.sharedItems!.map((shared, i) => (
@@ -254,14 +255,14 @@ function DayInfoDetails({ day }: { day: DayInfo }) {
               <span className="font-medium">{shared.label}:</span>
               <span>
                 {shared.type === 'vacation'
-                  ? `Urlaub${shared.title ? `: ${shared.title}` : ''}`
+                  ? `${t('Urlaub', 'Vacation')}${shared.title ? `: ${shared.title}` : ''}`
                   : shared.type === 'gleittag'
-                    ? `Gleittag${shared.title ? `: ${shared.title}` : ''}`
+                    ? `${t('Gleittag', 'Flex day')}${shared.title ? `: ${shared.title}` : ''}`
                     : shared.type === 'special'
-                      ? `Sonderurlaub / Frei${shared.title ? `: ${shared.title}` : ''}`
+                      ? `${t('Sonderurlaub / Frei', 'Special leave / Off')}${shared.title ? `: ${shared.title}` : ''}`
                       : shared.type === 'off_day'
-                        ? `Regulär frei (${shared.title || 'Teilzeit/4-Tage'})`
-                        : `Notiz${shared.title ? `: ${shared.title}` : ''}`}
+                        ? `${t('Regulär frei', 'Regular off-day')} (${shared.title || t('Teilzeit/4-Tage', 'Part-time/4-day')})`
+                        : `${t('Notiz', 'Note')}${shared.title ? `: ${shared.title}` : ''}`}
               </span>
             </p>
           ))}
@@ -337,6 +338,7 @@ export function CalendarClient({
   initialCountry,
   initialSubdivision,
 }: CalendarClientProps) {
+  const { language, dateLocale, t } = useLanguage()
   const serverPrefYear = (serverPrefs as UserPreferences | undefined)?.lastOpenedYear
   const serverPrefView = (serverPrefs as UserPreferences | undefined)?.calendarView
 
@@ -842,8 +844,8 @@ export function CalendarClient({
   const allCountryHolidays = useMemo(() => countryHolidayArrays.flat(), [countryHolidayArrays])
 
   const regionName = useCallback((code: string) => localizedName(
-    subdivisionsData.find(s => s.code === code)?.name ?? groupsData.find(g => g.code === code)?.name, code,
-  ), [subdivisionsData, groupsData])
+    subdivisionsData.find(s => s.code === code)?.name ?? groupsData.find(g => g.code === code)?.name, code, language,
+  ), [subdivisionsData, groupsData, language])
   const compareOptions = useMemo(() => comparisonRegions(subdivisionsData, groupsData).map(r => ({ value: r.code, label: regionName(r.code), aliases: getSubdivisionAliases(r.code) })), [subdivisionsData, groupsData, regionName])
 
   const bridgeDays = useMemo(() => {
@@ -1113,11 +1115,11 @@ export function CalendarClient({
       used: partnerSummary.used,
       total,
       remaining: total - partnerSummary.used,
-      workDaysLabel: !isStandardFiveDayWeek(overlayWorkDays) || isDifferentWorkWeek ? formatWorkDaysLabel(overlayWorkDays) : undefined,
+      workDaysLabel: !isStandardFiveDayWeek(overlayWorkDays) || isDifferentWorkWeek ? formatWorkDaysLabel(overlayWorkDays, language) : undefined,
       isDifferentWorkWeek,
       isLive: Boolean(overlay.token),
     }
-  }), [sharedOverlays, year, country, holidayDates, workDays])
+  }), [sharedOverlays, year, country, holidayDates, workDays, language])
 
   const updateConfig = useCallback((patch: ConfigPatch) => {
     if (isLoggedIn) {
@@ -1732,7 +1734,7 @@ export function CalendarClient({
       const overlayWorkDays = overlay.workDays?.length ? overlay.workDays : DEFAULT_WORK_DAYS
       const differs = overlayWorkDays.length !== workDays.length || overlayWorkDays.some(d => !workDays.includes(d))
       if (!differs) continue
-      const label = formatWorkDaysLabel(overlayWorkDays)
+      const label = formatWorkDaysLabel(overlayWorkDays, language)
       for (const day of eachDayOfInterval({ start: new Date(year, 0, 1), end: new Date(year, 11, 31) })) {
         const key = format(day, 'yyyy-MM-dd')
         if (entryDates.has(key) || !isOffDayKey(key, overlayWorkDays) || isOffDayKey(key, workDays)) continue
@@ -1742,7 +1744,7 @@ export function CalendarClient({
       }
     }
     return map
-  }, [sharedOverlays, activeCollab, collabMode, workDays, year])
+  }, [sharedOverlays, activeCollab, collabMode, workDays, year, language])
 
   const activeDayInfo = useMemo(() => {
     if (!activeDayKey) return null
@@ -1781,9 +1783,9 @@ export function CalendarClient({
     const day: DayInfo = {
       date,
       comparisonStates: showHeatmap ? comparison.holidays.flatMap((holidays, i) => getHolidayForDate(holidays, date) ? [regionName(compareSubdivisions[i])] : []) : [],
-      publicHoliday: publicHoliday ? getHolidayName(publicHoliday) : undefined,
+      publicHoliday: publicHoliday ? getHolidayName(publicHoliday, language) : undefined,
       isPublicHolidayRegional: Boolean(publicHoliday && !publicHoliday.nationwide),
-      schoolHoliday: schoolHoliday ? getHolidayName(schoolHoliday) : undefined,
+      schoolHoliday: schoolHoliday ? getHolidayName(schoolHoliday, language) : undefined,
       isBridgeDay: showBridgeDays && bridgeDaySet.has(activeDayKey),
       bridgeDayInfo,
       entry,
@@ -1793,7 +1795,7 @@ export function CalendarClient({
     }
 
     return day
-  }, [activeDayKey, entries, combinedPublicHolidays, schoolHolidays, bridgeDayMap, bridgeDaySet, showBridgeDays, showHeatmap, comparison.holidays, compareSubdivisions, regionName, sharedOverlayMap, previewSuggestions, selectedPreviewIndex])
+  }, [activeDayKey, entries, combinedPublicHolidays, schoolHolidays, bridgeDayMap, bridgeDaySet, showBridgeDays, showHeatmap, comparison.holidays, compareSubdivisions, regionName, sharedOverlayMap, previewSuggestions, selectedPreviewIndex, language])
 
   const plannedMonthsSet = useMemo(() => {
     const set = new Set<string>()
@@ -1904,7 +1906,7 @@ export function CalendarClient({
         open={showScorecardDialog}
         onClose={() => setShowScorecardDialog(false)}
         regionLabel={activeRegionLabel}
-        workDaysLabel={formatWorkDaysLabel(workDays)}
+        workDaysLabel={formatWorkDaysLabel(workDays, language)}
         scorecard={scorecard}
         onOpenSuggestions={() => setShowSuggestions(true)}
       />
@@ -1914,7 +1916,7 @@ export function CalendarClient({
         onOpenChange={setShowApprovalSheetDialog}
         year={year}
         regionLabel={activeRegionLabel}
-        workDaysLabel={formatWorkDaysLabel(workDays)}
+        workDaysLabel={formatWorkDaysLabel(workDays, language)}
         scorecard={scorecard}
         carryoverDays={carryoverDaysTotal}
         entries={entries}
@@ -2005,7 +2007,7 @@ export function CalendarClient({
 
       <main className="container space-y-3 sm:space-y-4 py-2.5 sm:py-4 pb-24 md:pb-4">
         <h1 className="sr-only">
-          Urlaubsplaner {year} – Brückentage, Schulferien &amp; Optimale Urlaubsplanung
+          {t(`Urlaubsplaner ${year} – Brückentage, Schulferien & Optimale Urlaubsplanung`, `Vacation Planner ${year} – Bridge Days, School Holidays & Smart Planning`)}
         </h1>
         {/* Guest Welcome & Quick Actions Bar */}
         {!isLoggedIn && (
@@ -2014,18 +2016,18 @@ export function CalendarClient({
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 sm:mt-0 text-blue-600 dark:text-blue-400" />
               <span className="leading-snug">
                 <span className="sm:hidden">
-                  Lokal gespeichert.{' '}
+                  {t('Lokal gespeichert.', 'Saved locally.')}{' '}
                   <a href="/login" className="underline font-semibold hover:text-blue-700 dark:hover:text-blue-300">
-                    Anmelden
+                    {t('Anmelden', 'Sign in')}
                   </a>{' '}
-                  für Sync.
+                  {t('für Sync.', 'to sync.')}
                 </span>
                 <span className="hidden sm:inline">
-                  Dein Plan wird automatisch <strong>auf diesem Gerät gespeichert</strong>.{' '}
+                  {t('Dein Plan wird automatisch', 'Your plan is automatically')} <strong>{t('auf diesem Gerät gespeichert', 'saved on this device')}</strong>.{' '}
                   <a href="/login" className="underline font-semibold hover:text-blue-700 dark:hover:text-blue-300">
-                    Kostenlos anmelden
+                    {t('Kostenlos anmelden', 'Sign in for free')}
                   </a>
-                  , um ihn auch am Handy oder anderen PCs zu synchronisieren.
+                  {t(', um ihn auch am Handy oder anderen PCs zu synchronisieren.', ' to sync it across your phone and other computers.')}
                 </span>
               </span>
             </div>
@@ -2037,8 +2039,8 @@ export function CalendarClient({
                 onClick={() => { setShareDialogTab('share'); setShowShareDialog(true) }}
               >
                 <Share2 className="mr-1.5 h-3.5 w-3.5" />
-                <span className="sm:hidden">Teilen</span>
-                <span className="hidden sm:inline">Plan teilen</span>
+                <span className="sm:hidden">{t('Teilen', 'Share')}</span>
+                <span className="hidden sm:inline">{t('Plan teilen', 'Share plan')}</span>
               </Button>
               <Button
                 variant="outline"
@@ -2047,8 +2049,8 @@ export function CalendarClient({
                 onClick={() => setShowSubscribeDialog(true)}
               >
                 <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />
-                <span className="sm:hidden">Kalender-Abo</span>
-                <span className="hidden sm:inline">In Kalender einbinden</span>
+                <span className="sm:hidden">{t('Kalender-Abo', 'Calendar Feed')}</span>
+                <span className="hidden sm:inline">{t('In Kalender einbinden', 'Add to calendar')}</span>
               </Button>
             </div>
           </div>
@@ -2061,14 +2063,14 @@ export function CalendarClient({
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>
                 {isSavingOrLoading
-                  ? 'Änderungen werden gespeichert…'
-                  : 'Alle Änderungen werden automatisch in deinem Konto gespeichert'}
+                  ? t('Änderungen werden gespeichert…', 'Saving changes…')
+                  : t('Alle Änderungen werden automatisch in deinem Konto gespeichert', 'All changes are saved automatically to your account')}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {guestEntriesCount > 0 && !guestImportDismissed && (
                 <div className="flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-xs text-foreground">
-                  <span>Lokale Gast-Einträge gefunden ({guestEntriesCount}):</span>
+                  <span>{t(`Lokale Gast-Einträge gefunden (${guestEntriesCount}):`, `Local guest entries found (${guestEntriesCount}):`)}</span>
                   <Button
                     variant="outline"
                     size="sm"
@@ -2076,14 +2078,14 @@ export function CalendarClient({
                     disabled={importBusy}
                     onClick={importGuestPlan}
                   >
-                    In mein Konto übernehmen
+                    {t('In mein Konto übernehmen', 'Import into account')}
                   </Button>
                   <button
                     type="button"
                     onClick={dismissGuestImport}
                     className="text-muted-foreground hover:text-foreground px-1"
-                    title="Hinweis ausblenden"
-                    aria-label="Hinweis ausblenden"
+                    title={t('Hinweis ausblenden', 'Dismiss notice')}
+                    aria-label={t('Hinweis ausblenden', 'Dismiss notice')}
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -2096,7 +2098,7 @@ export function CalendarClient({
                 onClick={() => { setShareDialogTab('share'); setShowShareDialog(true) }}
               >
                 <Share2 className="mr-1 h-3.5 w-3.5" />
-                Teilen
+                {t('Teilen', 'Share')}
               </Button>
               <Button
                 variant="ghost"
@@ -2105,7 +2107,7 @@ export function CalendarClient({
                 onClick={() => setShowSubscribeDialog(true)}
               >
                 <CalendarPlus className="mr-1 h-3.5 w-3.5" />
-                Google / Apple Kalender
+                {t('Google / Apple Kalender', 'Google / Apple Calendar')}
               </Button>
             </div>
           </div>
@@ -2113,9 +2115,9 @@ export function CalendarClient({
 
         {hasSyncError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-            <span>Speichern oder Synchronisieren fehlgeschlagen. Prüfe deine Verbindung und Anmeldung.</span>
+            <span>{t('Speichern oder Synchronisieren fehlgeschlagen. Prüfe deine Verbindung und Anmeldung.', 'Saving or syncing failed. Check your connection and login.')}</span>
             <Button variant="outline" size="sm" onClick={() => { profile.refetch(); queryClient.invalidateQueries({ queryKey: ['vacations'] }) }}>
-              Neu laden
+              {t('Neu laden', 'Reload')}
             </Button>
           </div>
         )}
@@ -2154,7 +2156,7 @@ export function CalendarClient({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-muted-foreground flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" /> Eingeblendete Pläne:
+                  <Users className="h-3.5 w-3.5" /> {t('Eingeblendete Pläne:', 'Shared plans:')}
                 </span>
                 {sharedOverlays.map(overlay => {
                   const isEditingThis = collabMode === 'edit' && activeCollab?.token === overlay.token
@@ -2182,12 +2184,12 @@ export function CalendarClient({
                         <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: overlay.color }} />
                         <span>{overlay.label}</span>
                         <span className="text-[10px] text-muted-foreground">
-                          ({overlay.enabled ? 'sichtbar' : 'ausgeblendet'})
+                          ({overlay.enabled ? t('sichtbar', 'visible') : t('ausgeblendet', 'hidden')})
                         </span>
                       </button>
 
                       {canEdit && (
-                        <div className="inline-flex items-center rounded-full bg-muted/70 p-0.5 text-[11px]" role="group" aria-label={`Modus für ${overlay.label}`}>
+                        <div className="inline-flex items-center rounded-full bg-muted/70 p-0.5 text-[11px]" role="group" aria-label={t(`Modus für ${overlay.label}`, `Mode for ${overlay.label}`)}>
                           <button
                             type="button"
                             onClick={() => setCollabMode('overlay')}
@@ -2199,7 +2201,7 @@ export function CalendarClient({
                             }`}
                           >
                             <Eye className="h-3 w-3" aria-hidden="true" />
-                            <span>Vergleichen</span>
+                            <span>{t('Vergleichen', 'Compare')}</span>
                           </button>
                           <button
                             type="button"
@@ -2220,7 +2222,7 @@ export function CalendarClient({
                             }`}
                           >
                             <Edit3 className="h-3 w-3" aria-hidden="true" />
-                            <span>Bearbeiten</span>
+                            <span>{t('Bearbeiten', 'Edit')}</span>
                           </button>
                         </div>
                       )}
@@ -2229,7 +2231,7 @@ export function CalendarClient({
                 })}
                 {entries.length === 0 && collabMode !== 'edit' && (
                   <span className="text-teal-700 dark:text-teal-300 font-medium">
-                    · Deinen Plan danebenlegen? Klicke Tage im Kalender an oder starte den Paar-Optimierer:
+                    {t('· Deinen Plan danebenlegen? Klicke Tage im Kalender an oder starte den Paar-Optimierer:', '· Compare your own plan? Click days on the calendar or run the Partner Optimizer:')}
                   </span>
                 )}
               </div>
@@ -2244,7 +2246,7 @@ export function CalendarClient({
                   }}
                 >
                   <Sparkles className="h-3 w-3 text-teal-600" />
-                  Gemeinsam planen
+                  {t('Gemeinsam planen', 'Plan together')}
                 </Button>
                 <Button
                   variant="ghost"
@@ -2255,7 +2257,7 @@ export function CalendarClient({
                     setShowShareDialog(true)
                   }}
                 >
-                  Verwalten
+                  {t('Verwalten', 'Manage')}
                 </Button>
               </div>
             </div>
@@ -2319,19 +2321,19 @@ export function CalendarClient({
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             <span className="inline-flex items-center gap-1 font-semibold text-foreground shrink-0">
               <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span className="hidden sm:inline">Region:</span>
+              <span className="hidden sm:inline">{t('Region:', 'Region:')}</span>
             </span>
             {subdivisionsData.length > 0 ? (
               <select
-                aria-label="Schnellauswahl Bundesland oder Region"
+                aria-label={t('Schnellauswahl Bundesland oder Region', 'Quick select state or region')}
                 value={subdivision ?? ''}
                 onChange={e => updateConfig({ subdivision: e.target.value || undefined, holidayGroup: null })}
                 className="h-8 sm:h-7 max-w-[11.5rem] sm:max-w-none rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground"
               >
-                <option value="">{country === 'DE' ? 'Bundesland wählen…' : 'Region wählen…'}</option>
+                <option value="">{country === 'DE' ? t('Bundesland wählen…', 'Select state…') : t('Region wählen…', 'Select region…')}</option>
                 {subdivisionsData.map(s => (
                   <option key={s.code} value={s.code}>
-                    {localizedName(s.name, s.code)}
+                    {localizedName(s.name, s.code, language)}
                   </option>
                 ))}
               </select>
@@ -2340,27 +2342,27 @@ export function CalendarClient({
             )}
             {isFourthQuarterCurrentYear && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-800 dark:text-emerald-200">
-                <span>🎯 Jetzt schon für {year + 1} vorplanen:</span>
+                <span>🎯 {t(`Jetzt schon für ${year + 1} vorplanen:`, `Plan ahead for ${year + 1}:`)}</span>
                 <button
                   type="button"
                   onClick={() => handleYearChange(year + 1)}
                   className="underline font-semibold hover:text-emerald-600"
                 >
-                  Zu {year + 1} wechseln
+                  {t(`Zu ${year + 1} wechseln`, `Switch to ${year + 1}`)}
                 </button>
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex flex-wrap items-center rounded-lg border bg-background p-0.5" role="group" aria-label="Ansicht wechseln">
+            <div className="inline-flex flex-wrap items-center rounded-lg border bg-background p-0.5" role="group" aria-label={t('Ansicht wechseln', 'Switch view')}>
               {(
                 [
-                  { id: 'grid', label: 'Jahresgitter', shortLabel: 'Gitter', title: '12 Monate als kompaktes Kalender-Gitter', icon: CalendarDays },
-                  { id: 'company', label: 'Betriebskalender', shortLabel: 'Betrieb', title: 'Klassischer Betriebskalender (12 × 31 Matrix mit KW & Arbeitstagen)', icon: Table2 },
-                  { id: 'linear', label: 'Monatszeilen', shortLabel: 'Zeilen', title: '12 horizontale Monatszeilen für lange Urlaubsblöcke', icon: Rows3 },
-                  { id: 'quarter', label: 'Quartal', shortLabel: 'Quartal', title: 'Fokussierte Quartalsansicht (3 Monate)', icon: CalendarRange },
-                  { id: 'timeline', label: 'Timeline', shortLabel: 'Timeline', title: 'Vergleichs-Timeline & Ferien-Check', icon: BarChart3 },
+                  { id: 'grid', label: t('Jahresgitter', 'Year Grid'), shortLabel: t('Gitter', 'Grid'), title: t('12 Monate als kompaktes Kalender-Gitter', '12 months as compact calendar grid'), icon: CalendarDays },
+                  { id: 'company', label: t('Betriebskalender', 'Company Calendar'), shortLabel: t('Betrieb', 'Company'), title: t('Klassischer Betriebskalender (12 × 31 Matrix mit KW & Arbeitstagen)', 'Classic company calendar (12 × 31 matrix with week numbers & workdays)'), icon: Table2 },
+                  { id: 'linear', label: t('Monatszeilen', 'Month Rows'), shortLabel: t('Zeilen', 'Rows'), title: t('12 horizontale Monatszeilen für lange Urlaubsblöcke', '12 horizontal month rows for multi-week leave blocks'), icon: Rows3 },
+                  { id: 'quarter', label: t('Quartal', 'Quarter'), shortLabel: t('Quartal', 'Quarter'), title: t('Fokussierte Quartalsansicht (3 Monate)', 'Focused quarterly view (3 months)'), icon: CalendarRange },
+                  { id: 'timeline', label: t('Timeline', 'Timeline'), shortLabel: t('Timeline', 'Timeline'), title: t('Vergleichs-Timeline & Ferien-Check', 'Comparison Timeline & Holiday Check'), icon: BarChart3 },
                 ] as const
               ).map(opt => {
                 const Icon = opt.icon
@@ -2396,7 +2398,7 @@ export function CalendarClient({
                 }}
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                {year + 1} optimal planen
+                {t(`${year + 1} optimal planen`, `Plan ${year + 1} optimally`)}
               </Button>
             )}
             <Button
@@ -2407,8 +2409,8 @@ export function CalendarClient({
               onClick={() => setShowApprovalSheetDialog(true)}
             >
               <StickyNote className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span className="sm:hidden">Antrag</span>
-              <span className="hidden sm:inline">Urlaubsantrag (Vorschau &amp; PDF)</span>
+              <span className="sm:hidden">{t('Antrag', 'Request')}</span>
+              <span className="hidden sm:inline">{t('Urlaubsantrag (Vorschau & PDF)', 'Leave Request (Preview & PDF)')}</span>
             </Button>
             <Button
               type="button"
@@ -2418,8 +2420,8 @@ export function CalendarClient({
               onClick={() => setShowScorecardDialog(true)}
             >
               <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-              <span className="sm:hidden">Score ({scorecard.totalFreeDaysInBlocks}T)</span>
-              <span className="hidden sm:inline">Urlaubs-Score ({scorecard.totalFreeDaysInBlocks}T frei)</span>
+              <span className="sm:hidden">{t(`Score (${scorecard.totalFreeDaysInBlocks}T)`, `Score (${scorecard.totalFreeDaysInBlocks}d)`)}</span>
+              <span className="hidden sm:inline">{t(`Urlaubs-Score (${scorecard.totalFreeDaysInBlocks}T frei)`, `Vacation Score (${scorecard.totalFreeDaysInBlocks}d off)`)}</span>
             </Button>
           </div>
         </div>
@@ -2431,18 +2433,18 @@ export function CalendarClient({
               type="button"
               onClick={() => setSyncMessage('')}
               className="text-muted-foreground hover:text-foreground"
-              aria-label="Meldung schließen"
+              aria-label={t('Meldung schließen', 'Close message')}
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {(schoolLoading || comparison.isLoading) && <p role="status" className="text-sm text-muted-foreground">Schulferien werden geladen…</p>}
-        {locationReady && showSchoolHolidays && !schoolLoading && !schoolError && schoolHolidays.length === 0 && <p role="status" className="text-sm text-muted-foreground">Für {country === 'DE' ? 'dieses Bundesland' : 'diese Region'} und Jahr sind noch keine Schulferien verfügbar.</p>}
-        {showSchoolHolidays && region.ambiguous && <p role="status" className="text-sm text-muted-foreground">Hier gelten mehrere Ferienregionen. Wähle deine Ferienregion, damit nur deine Schulferien angezeigt werden.</p>}
-        {!locationReady && <p className="text-sm text-muted-foreground">{country === 'DE' ? 'Wähle dein Bundesland' : 'Wähle deine Region oder Ferienregion'}, um Feiertage und Schulferien zu laden.</p>}
-        {showHeatmap && <p className="text-sm text-muted-foreground">Ferienvergleich: {country === 'DE' && compareSubdivisions.length === 16 ? 'Alle 16 Bundesländer' : compareSubdivisions.length ? compareSubdivisions.map(regionName).join(', ') : 'Wähle Vergleichsregionen aus.'}</p>}
+        {(schoolLoading || comparison.isLoading) && <p role="status" className="text-sm text-muted-foreground">{t('Schulferien werden geladen…', 'Loading school holidays…')}</p>}
+        {locationReady && showSchoolHolidays && !schoolLoading && !schoolError && schoolHolidays.length === 0 && <p role="status" className="text-sm text-muted-foreground">{country === 'DE' ? t('Für dieses Bundesland und Jahr sind noch keine Schulferien verfügbar.', 'No school holidays are available yet for this state and year.') : t('Für diese Region und Jahr sind noch keine Schulferien verfügbar.', 'No school holidays are available yet for this region and year.')}</p>}
+        {showSchoolHolidays && region.ambiguous && <p role="status" className="text-sm text-muted-foreground">{t('Hier gelten mehrere Ferienregionen. Wähle deine Ferienregion, damit nur deine Schulferien angezeigt werden.', 'Multiple school holiday regions apply here. Select yours so only your school holidays are shown.')}</p>}
+        {!locationReady && <p className="text-sm text-muted-foreground">{country === 'DE' ? t('Wähle dein Bundesland, um Feiertage und Schulferien zu laden.', 'Select your state to load public and school holidays.') : t('Wähle deine Region oder Ferienregion, um Feiertage und Schulferien zu laden.', 'Select your region to load public and school holidays.')}</p>}
+        {showHeatmap && <p className="text-sm text-muted-foreground">{t('Ferienvergleich:', 'Holiday comparison:')} {country === 'DE' && compareSubdivisions.length === 16 ? t('Alle 16 Bundesländer', 'All 16 German states') : compareSubdivisions.length ? compareSubdivisions.map(regionName).join(', ') : t('Wähle Vergleichsregionen aus.', 'Select comparison regions.')}</p>}
 
         <SettingsPanel
           country={country}
@@ -2515,24 +2517,24 @@ export function CalendarClient({
           onReset={handleReset}
         />
 
-        {/* Interactive Calendar Suggestion Preview & Live Drag Bar */}
+                {/* Interactive Calendar Suggestion Preview & Live Drag Bar */}
         {previewSuggestions.length > 0 && (
           <div className="sticky top-[3.25rem] sm:top-14 z-40 rounded-xl border-2 border-teal-500/70 bg-card/95 p-2.5 sm:p-3 shadow-lg backdrop-blur space-y-2 sm:space-y-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <Badge className="bg-teal-600 text-white hover:bg-teal-600">
                   <Sparkles className="mr-1 h-3 w-3" />
-                  <span className="sm:hidden">Vorschau</span>
-                  <span className="hidden sm:inline">Interaktive Kalender-Vorschau</span>
+                  <span className="sm:hidden">{t('Vorschau', 'Preview')}</span>
+                  <span className="hidden sm:inline">{t('Interaktive Kalender-Vorschau', 'Interactive Calendar Preview')}</span>
                 </Badge>
                 <span className="font-medium">
-                  <span className="hidden sm:inline">Gesamt: </span>
-                  <strong>{formatDays(previewTotalCost)} UT</strong> →{' '}
-                  <strong className="text-teal-600 dark:text-teal-400">{previewTotalFree} freie Tage</strong>{' '}
-                  <span className="hidden sm:inline">(Ø {previewAvgEff.toFixed(1)}x Effizienz)</span>
+                  <span className="hidden sm:inline">{t('Gesamt:', 'Total:')} </span>
+                  <strong>{formatDays(previewTotalCost, language)} {t('UT', 'd')}</strong> →{' '}
+                  <strong className="text-teal-600 dark:text-teal-400">{previewTotalFree} {t('freie Tage', 'days off')}</strong>{' '}
+                  <span className="hidden sm:inline">(Ø {previewAvgEff.toFixed(1)}x {t('Effizienz', 'efficiency')})</span>
                 </span>
                 <span className="hidden lg:inline text-muted-foreground">
-                  · Ziehe <strong>◀ / ▶</strong> an den Enden im Kalender zum Kürzen/Verlängern oder ziehe die Mitte zum Verschieben!
+                  · {t('Ziehe ◀ / ▶ an den Enden im Kalender zum Kürzen/Verlängern oder ziehe die Mitte zum Verschieben!', 'Drag ◀ / ▶ on ends to resize or drag the middle to move!')}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2543,7 +2545,7 @@ export function CalendarClient({
                   className="h-8 sm:h-7 px-2 text-xs md:hidden"
                   onClick={() => setMobilePreviewExpanded(v => !v)}
                 >
-                  {mobilePreviewExpanded ? 'Weniger ▲' : 'Details ▼'}
+                  {mobilePreviewExpanded ? t('Weniger ▲', 'Less ▲') : t('Details ▼', 'Details ▼')}
                 </Button>
                 <Button
                   type="button"
@@ -2553,7 +2555,7 @@ export function CalendarClient({
                   onClick={() => setShowSuggestions(true)}
                 >
                   <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
-                  Optionen
+                  {t('Optionen', 'Options')}
                 </Button>
                 <Button
                   type="button"
@@ -2566,7 +2568,7 @@ export function CalendarClient({
                   }}
                 >
                   <Check className="mr-1 h-3.5 w-3.5" />
-                  Alle {previewSuggestions.length} übernehmen
+                  {t(`Alle ${previewSuggestions.length} übernehmen`, `Apply all ${previewSuggestions.length}`)}
                 </Button>
                 <Button
                   type="button"
@@ -2576,7 +2578,7 @@ export function CalendarClient({
                   onClick={() => setPreviewSuggestions([])}
                 >
                   <X className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Beenden</span>
+                  <span className="hidden sm:inline">{t('Beenden', 'Close')}</span>
                 </Button>
               </div>
             </div>
@@ -2598,7 +2600,7 @@ export function CalendarClient({
                   >
                     <span>{b.label}</span>
                     <span className="text-[10px] text-muted-foreground">
-                      ({formatDays(b.cost)} UT → {b.freeDaysGained}T · {b.efficiency.toFixed(1)}x)
+                      ({formatDays(b.cost, language)} {t('UT', 'd')} → {b.freeDaysGained}{t('T', 'd')} · {b.efficiency.toFixed(1)}x)
                     </span>
                   </button>
                 )
@@ -2613,28 +2615,28 @@ export function CalendarClient({
                     {activePreviewBlock.label}:
                   </span>
                   <span>
-                    {format(parseISO(activePreviewBlock.startDate), 'dd.MM.yyyy')} – {format(parseISO(activePreviewBlock.endDate), 'dd.MM.yyyy')}
+                    {format(parseISO(activePreviewBlock.startDate), language === 'en' ? 'yyyy-MM-dd' : 'dd.MM.yyyy')} – {format(parseISO(activePreviewBlock.endDate), language === 'en' ? 'yyyy-MM-dd' : 'dd.MM.yyyy')}
                   </span>
                   <Badge variant="secondary" className="text-[11px]">
-                    {formatDays(activePreviewBlock.cost)} Urlaubstage → {activePreviewBlock.freeDaysGained} Tage frei ({activePreviewBlock.efficiency.toFixed(1)}x)
+                    {formatDays(activePreviewBlock.cost, language)} {t('Urlaubstage', 'vacation days')} → {activePreviewBlock.freeDaysGained} {t('Tage frei', 'days off')} ({activePreviewBlock.efficiency.toFixed(1)}x)
                   </Badge>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div className="inline-flex items-center rounded border bg-background px-1 py-0.5 gap-0.5">
-                    <span className="text-muted-foreground px-1">Start:</span>
-                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'start', -1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">−1T</button>
-                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'start', 1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">+1T</button>
+                    <span className="text-muted-foreground px-1">{t('Start:', 'Start:')}</span>
+                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'start', -1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">{t('−1T', '−1d')}</button>
+                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'start', 1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">{t('+1T', '+1d')}</button>
                   </div>
                   <div className="inline-flex items-center rounded border bg-background px-1 py-0.5 gap-0.5">
-                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'move', -1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 flex items-center justify-center" aria-label="Block 1 Tag vor"><ChevronLeft className="h-3.5 w-3.5" /></button>
-                    <span className="text-muted-foreground px-1">Verschieben</span>
-                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'move', 1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 flex items-center justify-center" aria-label="Block 1 Tag zurück"><ChevronRight className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'move', -1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 flex items-center justify-center" aria-label={t('Block 1 Tag vor', 'Move block 1 day earlier')}><ChevronLeft className="h-3.5 w-3.5" /></button>
+                    <span className="text-muted-foreground px-1">{t('Verschieben', 'Move')}</span>
+                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'move', 1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 flex items-center justify-center" aria-label={t('Block 1 Tag zurück', 'Move block 1 day later')}><ChevronRight className="h-3.5 w-3.5" /></button>
                   </div>
                   <div className="inline-flex items-center rounded border bg-background px-1 py-0.5 gap-0.5">
-                    <span className="text-muted-foreground px-1">Ende:</span>
-                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'end', -1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">−1T</button>
-                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'end', 1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">+1T</button>
+                    <span className="text-muted-foreground px-1">{t('Ende:', 'End:')}</span>
+                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'end', -1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">{t('−1T', '−1d')}</button>
+                    <button type="button" onClick={() => handleNudgePreviewBlock(selectedPreviewIndex, 'end', 1)} className="min-h-8 min-w-8 sm:min-h-0 sm:min-w-0 hover:bg-muted rounded px-1.5 font-bold">{t('+1T', '+1d')}</button>
                   </div>
                   <Button
                     type="button"
@@ -2647,7 +2649,7 @@ export function CalendarClient({
                     }}
                   >
                     <Check className="mr-1 h-3.5 w-3.5" />
-                    Übernehmen
+                    {t('Übernehmen', 'Apply')}
                   </Button>
                   <Button
                     type="button"
@@ -2660,7 +2662,7 @@ export function CalendarClient({
                     }}
                   >
                     <X className="mr-1 h-3.5 w-3.5" />
-                    Verwerfen
+                    {t('Verwerfen', 'Discard')}
                   </Button>
                 </div>
               </div>
@@ -2696,7 +2698,7 @@ export function CalendarClient({
               schoolHolidays={schoolHolidays}
               homeRegionLabel={activeRegionLabel}
               compareHolidays={comparison.holidays}
-              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              compareLabels={compareSubdivisions.map(code => localizedName(subdivisionsData.find((s: { code: string }) => s.code === code)?.name, code, language))}
               overlays={sharedOverlays}
               selectedType={selectedType}
               onToggle={handleToggle}
@@ -2716,7 +2718,7 @@ export function CalendarClient({
               countWeekendsAsVacation={countWeekendsAsVacation}
               regionLabel={activeRegionLabel}
               compareHolidays={comparison.holidays}
-              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              compareLabels={compareSubdivisions.map(code => localizedName(subdivisionsData.find((s: { code: string }) => s.code === code)?.name, code, language))}
               showHeatmap={showHeatmap}
               showPublicHolidays={showPublicHolidays}
               showSchoolHolidays={showSchoolHolidays}
@@ -2752,7 +2754,7 @@ export function CalendarClient({
               halfDaysChristmas={halfDaysChristmas}
               countWeekendsAsVacation={countWeekendsAsVacation}
               compareHolidays={comparison.holidays}
-              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              compareLabels={compareSubdivisions.map(code => localizedName(subdivisionsData.find((s: { code: string }) => s.code === code)?.name, code, language))}
               showHeatmap={showHeatmap}
               showPublicHolidays={showPublicHolidays}
               showSchoolHolidays={showSchoolHolidays}
@@ -2788,7 +2790,7 @@ export function CalendarClient({
               halfDaysChristmas={halfDaysChristmas}
               countWeekendsAsVacation={countWeekendsAsVacation}
               compareHolidays={comparison.holidays}
-              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              compareLabels={compareSubdivisions.map(code => localizedName(subdivisionsData.find((s: { code: string }) => s.code === code)?.name, code, language))}
               showHeatmap={showHeatmap}
               showPublicHolidays={showPublicHolidays}
               showSchoolHolidays={showSchoolHolidays}
@@ -2817,15 +2819,15 @@ export function CalendarClient({
           <div className={printMode === 'request' ? 'print:hidden' : ''}>
             {/* Mobile Month Jump Strip */}
             <div className="md:hidden -mx-1 px-1 pb-2 print:hidden">
-              <div className="mobile-scroller flex items-center gap-1.5 overflow-x-auto pb-1" role="navigation" aria-label="Monatsschnellnavigation">
+              <div className="mobile-scroller flex items-center gap-1.5 overflow-x-auto pb-1" role="navigation" aria-label={t('Monatsschnellnavigation', 'Month quick navigation')}>
                 <button
                   type="button"
                   onClick={() => scrollToMonth(Number(todayKey.slice(0, 4)), Number(todayKey.slice(5, 7)) - 1)}
                   className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
                 >
-                  Heute
+                  {t('Heute', 'Today')}
                 </button>
-                {SHORT_MONTH_LABELS.map((label, idx) => {
+                {SHORT_MONTH_NAMES[language].map((label, idx) => {
                   const mm = `${year}-${String(idx + 1).padStart(2, '0')}`
                   const hasPlanned = plannedMonthsSet.has(mm)
                   return (
@@ -2852,7 +2854,7 @@ export function CalendarClient({
               publicHolidays={combinedPublicHolidays} schoolHolidays={schoolHolidays}
               workDays={workDays}
               compareHolidays={comparison.holidays}
-              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              compareLabels={compareSubdivisions.map(code => localizedName(subdivisionsData.find((s: { code: string }) => s.code === code)?.name, code, language))}
               showHeatmap={showHeatmap} showPublicHolidays={showPublicHolidays} showSchoolHolidays={showSchoolHolidays}
               bridgeDaySet={bridgeDaySet} bridgeDayMap={bridgeDayMap}
               showBridgeDays={showBridgeDays} showOtherMonthDays={showOtherMonthDays}
@@ -2884,23 +2886,23 @@ export function CalendarClient({
         {activeDayInfo && (
           <div
             role="dialog"
-            aria-label="Tagesdetails und Schnellaktionen"
+            aria-label={t('Tagesdetails und Schnellaktionen', 'Day details and quick actions')}
             className="fixed inset-x-3 z-50 rounded-xl border border-border bg-card p-3 pr-11 text-sm text-card-foreground shadow-xl bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:hidden space-y-2.5 max-h-[65dvh] overflow-y-auto print:hidden"
           >
             <div>
               <DayInfoDetails day={activeDayInfo} />
               {!hasVisibleDayInfo(activeDayInfo) && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {isOffDayKey(getDateKey(activeDayInfo.date), workDays) ? 'Arbeitsfreier Tag' : 'Regulärer Arbeitstag'}
+                  {isOffDayKey(getDateKey(activeDayInfo.date), workDays) ? t('Arbeitsfreier Tag', 'Non-working day') : t('Regulärer Arbeitstag', 'Regular workday')}
                 </p>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
               {([
-                { type: 'vacation' as const, label: 'Urlaub', activeClass: 'bg-blue-600 text-white border-blue-600' },
-                { type: 'gleittag' as const, label: 'Gleittag', activeClass: 'bg-purple-600 text-white border-purple-600' },
-                { type: 'special' as const, label: 'Sonderurlaub', activeClass: 'bg-cyan-600 text-white border-cyan-600' },
+                { type: 'vacation' as const, label: t('Urlaub', 'Vacation'), activeClass: 'bg-blue-600 text-white border-blue-600' },
+                { type: 'gleittag' as const, label: t('Gleittag', 'Flex day'), activeClass: 'bg-purple-600 text-white border-purple-600' },
+                { type: 'special' as const, label: t('Sonderurlaub', 'Special leave'), activeClass: 'bg-cyan-600 text-white border-cyan-600' },
               ]).map(opt => {
                 const isActive = activeDayInfo.entry?.type === opt.type
                 return (
@@ -2927,7 +2929,7 @@ export function CalendarClient({
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                Zeitraum ab hier
+                {t('Zeitraum ab hier', 'Range from here')}
               </button>
             </div>
 
@@ -2953,12 +2955,12 @@ export function CalendarClient({
                     maxLength={500}
                     value={mobileEntryTitleDraft}
                     onChange={e => setMobileEntryTitleDraft(e.target.value)}
-                    placeholder="Urlaub benennen (z.B. Fuerteventura)…"
-                    aria-label="Bezeichnung für diesen Zeitraum"
+                    placeholder={t('Urlaub benennen (z.B. Fuerteventura)…', 'Label vacation (e.g. Summer trip)…')}
+                    aria-label={t('Bezeichnung für diesen Zeitraum', 'Label for this range')}
                     className="min-h-9 flex-1 min-w-0 rounded-lg border border-input bg-background px-2.5 text-xs"
                   />
                   <Button type="submit" size="sm" variant={isDirty ? 'default' : 'secondary'} className="h-9 px-2.5 text-xs shrink-0">
-                    {targetDates.length > 1 ? `Speichern (${targetDates.length}T)` : 'Speichern'}
+                    {targetDates.length > 1 ? t(`Speichern (${targetDates.length}T)`, `Save (${targetDates.length}d)`) : t('Speichern', 'Save')}
                   </Button>
                 </form>
               )
@@ -2968,7 +2970,7 @@ export function CalendarClient({
               {activeDayInfo.noteEntry ? (
                 <>
                   <span className="flex-1 truncate text-xs text-muted-foreground">
-                    📝 {activeDayInfo.noteEntry.title || 'Notiz'}
+                    📝 {activeDayInfo.noteEntry.title || t('Notiz', 'Note')}
                   </span>
                   <Button
                     type="button"
@@ -2977,7 +2979,7 @@ export function CalendarClient({
                     className="h-9 px-2.5 text-xs text-destructive"
                     onClick={() => handleToggle(activeDayInfo.date, 'note')}
                   >
-                    Notiz entfernen
+                    {t('Notiz entfernen', 'Remove note')}
                   </Button>
                 </>
               ) : (
@@ -2985,19 +2987,19 @@ export function CalendarClient({
                   className="flex flex-1 items-center gap-1.5"
                   onSubmit={e => {
                     e.preventDefault()
-                    handleToggle(activeDayInfo.date, 'note', mobileNoteDraft.trim() || 'Notiz')
+                    handleToggle(activeDayInfo.date, 'note', mobileNoteDraft.trim() || t('Notiz', 'Note'))
                   }}
                 >
                   <input
                     type="text"
                     value={mobileNoteDraft}
                     onChange={e => setMobileNoteDraft(e.target.value)}
-                    placeholder="Notiz hinzufügen (z.B. Arzt, Reise)…"
-                    aria-label="Notiz für diesen Tag"
+                    placeholder={t('Notiz hinzufügen (z.B. Arzt, Reise)…', 'Add note (e.g. Doctor, Trip)…')}
+                    aria-label={t('Notiz für diesen Tag', 'Note for this day')}
                     className="min-h-9 flex-1 min-w-0 rounded-lg border border-input bg-background px-2.5 text-xs"
                   />
                   <Button type="submit" size="sm" variant="secondary" className="h-9 px-2.5 text-xs shrink-0">
-                    Notiz +
+                    {t('Notiz +', 'Note +')}
                   </Button>
                 </form>
               )}
@@ -3007,7 +3009,7 @@ export function CalendarClient({
               type="button"
               onClick={() => setActiveDayKey(null)}
               className="absolute right-1.5 top-1.5 inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              aria-label="Tagesinfo schließen"
+              aria-label={t('Tagesinfo schließen', 'Close day info')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -3019,12 +3021,12 @@ export function CalendarClient({
           <div
             className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] md:hidden print:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
             role="region"
-            aria-label="Mobile Kalendermodus-Leiste"
+            aria-label={t('Mobile Kalendermodus-Leiste', 'Mobile calendar mode bar')}
           >
             {mobileMode === 'range' && rangeAnchorKey ? (
               <div className="flex items-center justify-between gap-2 min-h-10">
                 <span className="text-xs font-medium text-foreground truncate">
-                  <strong>Start {format(parseISO(rangeAnchorKey), 'dd.MM.')}</strong> → Endtag im Kalender tippen
+                  <strong>{t('Start', 'Start')} {format(parseISO(rangeAnchorKey), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })}</strong> → {t('Endtag im Kalender tippen', 'Tap end date on calendar')}
                 </span>
                 <Button
                   type="button"
@@ -3033,12 +3035,12 @@ export function CalendarClient({
                   className="h-9 px-2.5 text-xs shrink-0"
                   onClick={() => setRangeAnchorKey(null)}
                 >
-                  Abbrechen
+                  {t('Abbrechen', 'Cancel')}
                 </Button>
               </div>
             ) : (
               <div className="flex items-center justify-between gap-1">
-                <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5 shrink-0" role="group" aria-label="Touch-Modus">
+                <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5 shrink-0" role="group" aria-label={t('Touch-Modus', 'Touch mode')}>
                   <button
                     type="button"
                     onClick={() => setMobileMode('inspect')}
@@ -3048,7 +3050,7 @@ export function CalendarClient({
                     }`}
                   >
                     <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Ansehen</span>
+                    <span>{t('Ansehen', 'Inspect')}</span>
                   </button>
                   <button
                     type="button"
@@ -3059,7 +3061,7 @@ export function CalendarClient({
                     }`}
                   >
                     <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Tippen</span>
+                    <span>{t('Tippen', 'Tap')}</span>
                   </button>
                   <button
                     type="button"
@@ -3070,21 +3072,21 @@ export function CalendarClient({
                     }`}
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Zeitraum</span>
+                    <span>{t('Zeitraum', 'Range')}</span>
                   </button>
                 </div>
 
                 <div className="flex items-center gap-1 min-w-0">
                   <select
-                    aria-label="Aktiver Eintragstyp"
+                    aria-label={t('Aktiver Eintragstyp', 'Active entry type')}
                     value={selectedType}
                     onChange={e => setSelectedType(e.target.value as EntryType)}
                     className="h-9 max-w-[5.25rem] rounded-md border border-input bg-background px-1.5 text-[11px] font-medium text-foreground"
                   >
-                    <option value="vacation">Urlaub</option>
-                    <option value="gleittag">Gleittag</option>
-                    <option value="special">Sonder</option>
-                    <option value="note">Notiz</option>
+                    <option value="vacation">{t('Urlaub', 'Vacation')}</option>
+                    <option value="gleittag">{t('Gleittag', 'Flex day')}</option>
+                    <option value="special">{t('Sonder', 'Special')}</option>
+                    <option value="note">{t('Notiz', 'Note')}</option>
                   </select>
                   <Button
                     type="button"
@@ -3093,7 +3095,7 @@ export function CalendarClient({
                     disabled={!canUndo}
                     onClick={() => void handleUndo()}
                     className="h-9 w-9 shrink-0"
-                    aria-label="Rückgängig"
+                    aria-label={t('Rückgängig', 'Undo')}
                   >
                     <Undo2 className="h-4 w-4" aria-hidden="true" />
                   </Button>
@@ -3107,66 +3109,66 @@ export function CalendarClient({
         <div className={`rounded-xl border bg-card p-3.5 space-y-3 ${printMode === 'request' ? 'print:hidden' : 'print:p-2 print:text-[10px]'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-blue-600 shadow-2xs" /> Urlaub</span>
-              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-red-600" /> Über Budget</span>
-              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-purple-600" /> Gleittag</span>
-              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-cyan-600 shadow-2xs" /> Sonderurlaub / Frei</span>
-              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-slate-500 dark:bg-slate-600 flex items-center justify-center"><StickyNote className="h-2.5 w-2.5 text-amber-200 fill-amber-300/40" /></span> Notiz</span>
+              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-blue-600 shadow-2xs" /> {t('Urlaub', 'Vacation')}</span>
+              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-red-600" /> {t('Über Budget', 'Over budget')}</span>
+              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-purple-600" /> {t('Gleittag', 'Flex day')}</span>
+              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-cyan-600 shadow-2xs" /> {t('Sonderurlaub / Frei', 'Special leave / Off')}</span>
+              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-slate-500 dark:bg-slate-600 flex items-center justify-center"><StickyNote className="h-2.5 w-2.5 text-amber-200 fill-amber-300/40" /></span> {t('Notiz', 'Note')}</span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3.5 h-3.5 rounded-sm bg-emerald-100 ring-1 ring-inset ring-emerald-700/50 dark:ring-white/80 border border-emerald-400 dark:bg-emerald-500/35 dark:border-emerald-500/60" />
-                <span>Feiertag</span>
+                <span>{t('Feiertag', 'Public holiday')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3.5 h-3.5 rounded-sm bg-emerald-100 ring-1 ring-inset ring-emerald-700/50 dark:ring-white/80 border border-emerald-400 border-b-2 border-b-emerald-600 dark:bg-emerald-500/35 dark:border-b-white/90" />
-                <span>Regionaler Feiertag</span>
+                <span>{t('Regionaler Feiertag', 'Regional holiday')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="relative w-3.5 h-3.5 rounded-sm bg-blue-600 ring-1 ring-inset ring-white">
                   <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-white dark:ring-slate-900" />
                 </span>
-                <span>Feiertag im Urlaub (0 UT)</span>
+                <span>{t('Feiertag im Urlaub (0 UT)', 'Holiday during leave (0 d)')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="relative w-3.5 h-3.5 rounded-sm bg-blue-600 ring-1 ring-inset ring-white">
                   <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 text-emerald-950 ring-1 ring-white dark:ring-slate-900 flex items-center justify-center text-[7px] font-extrabold leading-none">★</span>
                 </span>
-                <span>Regionaler Feiertag im Urlaub (0 UT)</span>
+                <span>{t('Regionaler Feiertag im Urlaub (0 UT)', 'Regional holiday during leave (0 d)')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3.5 h-3.5 rounded-sm bg-blue-600 border-b-[3px] border-b-amber-300 dark:border-b-amber-400" />
-                <span>Urlaub in Schulferien</span>
+                <span>{t('Urlaub in Schulferien', 'Leave during school break')}</span>
               </span>
               {!showHeatmap && (
-                <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-amber-100/85 border border-amber-300 border-b-2 border-b-amber-400 dark:bg-amber-400/20 dark:border-amber-400/50" /> Eigene Schulferien</span>
+                <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-amber-100/85 border border-amber-300 border-b-2 border-b-amber-400 dark:bg-amber-400/20 dark:border-amber-400/50" /> {t('Eigene Schulferien', 'School holidays')}</span>
               )}
               <span className="flex items-center gap-1.5">
                 <span className="w-4 h-3.5 rounded-sm bg-orange-50 ring-1 ring-inset ring-orange-400 border-l-[3px] border-l-emerald-500 dark:bg-orange-500/20 flex items-center justify-center text-[8px] font-bold text-orange-600 dark:text-orange-300">←</span>
-                <span>Brückentag (Pfeil zeigt zum Feiertag)</span>
+                <span>{t('Brückentag (Pfeil zeigt zum Feiertag)', 'Bridge day (arrow points to holiday)')}</span>
               </span>
               {sharedOverlays.some(o => o.enabled) && (
                 <>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3.5 h-1.5 rounded-full bg-teal-500" />
-                    <span>Geteilter Urlaub</span>
+                    <span>{t('Geteilter Urlaub', 'Shared vacation')}</span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-3.5 h-1 border-t-2 border-dashed border-teal-500" />
-                    <span>Partner regulär frei</span>
+                    <span>{t('Partner regulär frei', 'Partner regular off-day')}</span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="inline-flex items-center justify-center rounded-[4px] border-[1.5px] border-teal-500 bg-card p-[1px]">
                       <StickyNote className="h-2.5 w-2.5 text-teal-500 fill-teal-500/25" />
                     </span>
-                    <span>Geteilte Notiz</span>
+                    <span>{t('Geteilte Notiz', 'Shared note')}</span>
                   </span>
                 </>
               )}
-              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-muted/60 opacity-45 grayscale border" /> Vergangener Tag</span>
+              <span className="flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-sm bg-muted/60 opacity-45 grayscale border" /> {t('Vergangener Tag', 'Past day')}</span>
             </div>
             <div className="hidden sm:flex items-center gap-2 text-[11px] text-muted-foreground">
               <Keyboard className="h-3.5 w-3.5" />
               <span>
-                Mehrfachauswahl: <strong>Gedrückt halten &amp; ziehen</strong> oder <kbd className="rounded border bg-muted px-1 py-0.5">Shift</kbd>+Klick · Kürzel: <kbd className="rounded border bg-muted px-1 py-0.5">U</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">G</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">S</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">N</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">P</kbd>
+                {t('Mehrfachauswahl:', 'Multi-select:')} <strong>{t('Gedrückt halten & ziehen', 'Click & drag')}</strong> {t('oder', 'or')} <kbd className="rounded border bg-muted px-1 py-0.5">Shift</kbd>+{t('Klick', 'Click')} · {t('Kürzel:', 'Keys:')} <kbd className="rounded border bg-muted px-1 py-0.5">U</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">G</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">S</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">N</kbd> <kbd className="rounded border bg-muted px-1 py-0.5">P</kbd>
               </span>
             </div>
           </div>
@@ -3174,27 +3176,27 @@ export function CalendarClient({
           {showHeatmap && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="font-semibold text-foreground">Ferien-Heatmap (Wie viele Regionen haben frei?):</span>
+                <span className="font-semibold text-foreground">{t('Ferien-Heatmap (Wie viele Regionen haben frei?):', 'Holiday heatmap (How many regions are on break?):')}</span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-sm bg-lime-200 border border-lime-400 dark:bg-lime-500/30" />
-                  <span>Wenig (1–25 %)</span>
+                  <span>{t('Wenig (1–25 %)', 'Low (1–25%)')}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-sm bg-amber-300 border border-amber-500 dark:bg-amber-500/40" />
-                  <span>Mittel (26–50 %)</span>
+                  <span>{t('Mittel (26–50 %)', 'Medium (26–50%)')}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-sm bg-orange-400 border border-orange-600 dark:bg-orange-500/55" />
-                  <span>Viele (51–75 %)</span>
+                  <span>{t('Viele (51–75 %)', 'High (51–75%)')}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-3.5 h-3.5 rounded-sm bg-rose-500 border border-rose-700 dark:bg-rose-500/70" />
-                  <span>Sehr viele (&gt; 75 %)</span>
+                  <span>{t('Sehr viele (> 75 %)', 'Very high (> 75%)')}</span>
                 </span>
               </div>
               <div className="flex items-center gap-1.5 font-medium text-foreground/85">
                 <span className="w-3.5 h-3.5 rounded-sm ring-1 ring-inset ring-foreground/45 border-b-2 border-b-foreground/65 dark:ring-white/60 dark:border-b-white/75 bg-amber-200 dark:bg-amber-500/30" />
-                <span>Unterlinie = Eigene Schulferien &amp; regionale Feiertage</span>
+                <span>{t('Unterlinie = Eigene Schulferien & regionale Feiertage', 'Underline = Own school holidays & regional holidays')}</span>
               </div>
             </div>
           )}
@@ -3207,7 +3209,7 @@ export function CalendarClient({
           <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-foreground">
             <span className="flex items-center gap-2">
               <HelpCircle className="h-4 w-4 text-primary" aria-hidden="true" />
-              Tipps zur optimalen Urlaubsplanung {year}, Brückentage nach Bundesland &amp; Häufige Fragen
+              {t(`Tipps zur optimalen Urlaubsplanung ${year}, Brückentage nach Bundesland & Häufige Fragen`, `Smart Vacation Planning Tips ${year}, Bridge Days & FAQ`)}
             </span>
             <span className="text-xs text-muted-foreground group-open:rotate-180 transition-transform" aria-hidden="true">▼</span>
           </summary>
@@ -3216,28 +3218,37 @@ export function CalendarClient({
               <div className="space-y-1.5">
                 <h2 className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
                   <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Maximale freie Tage durch Brückentage &amp; 4-Tage-Woche
+                  {t('Maximale freie Tage durch Brückentage & 4-Tage-Woche', 'Maximum time off via Bridge Days & custom workweeks')}
                 </h2>
                 <p>
-                  Mit dem Button <strong>„Planen“</strong> (Taste <kbd className="rounded border px-1">P</kbd>) analysiert der smarte Algorithmus alle gesetzlichen Feiertage, deine individuellen Arbeitstage (z.B. 5-Tage- oder 4-Tage-Woche) und Schulferien. Du kannst die Vorschläge anschließend direkt auf dem Kalender verschieben oder an den Enden länger/kürzer ziehen.
+                  {t(
+                    'Mit dem Button „Planen“ (Taste P) analysiert der smarte Algorithmus alle gesetzlichen Feiertage, deine individuellen Arbeitstage (z.B. 5-Tage- oder 4-Tage-Woche) und Schulferien. Du kannst die Vorschläge anschließend direkt auf dem Kalender verschieben oder an den Enden länger/kürzer ziehen.',
+                    'Click "Plan" (key P) to analyze public holidays, your custom working days (e.g. 5-day or 4-day week), and school breaks. You can drag or resize the suggested blocks directly on the calendar.',
+                  )}
                 </p>
               </div>
               <div className="space-y-1.5">
                 <h2 className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
                   <Share2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Mehrfachauswahl &amp; gemeinsam planen
+                  {t('Mehrfachauswahl & gemeinsam planen', 'Multi-select & collaborative planning')}
                 </h2>
                 <p>
-                  Halte die Maustaste auf einem Tag gedrückt und ziehe über mehrere Tage (oder nutze <kbd className="rounded border px-1">Shift</kbd> + Klick), um ganze Zeiträume als Urlaub, Gleittag oder mehrtägige Notiz/Event einzutragen. Über <strong>„Teilen“</strong> kannst du Pläne mit Familie oder Kollegen vergleichen und gemeinsam bearbeiten.
+                  {t(
+                    'Halte die Maustaste auf einem Tag gedrückt und ziehe über mehrere Tage (oder nutze Shift + Klick), um ganze Zeiträume als Urlaub, Gleittag oder mehrtägige Notiz/Event einzutragen. Über „Teilen“ kannst du Pläne mit Familie oder Kollegen vergleichen und gemeinsam bearbeiten.',
+                    'Click and drag across days (or Shift + click) to mark ranges as vacation, flex days, or multi-day notes. Use "Share" to compare or co-edit plans with family or colleagues.',
+                  )}
                 </p>
               </div>
               <div className="space-y-1.5">
                 <h2 className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
                   <CalendarPlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Mehrere Kalender-Abos für Google, Apple &amp; Outlook
+                  {t('Mehrere Kalender-Abos für Google, Apple & Outlook', 'Calendar feeds for Google, Apple & Outlook')}
                 </h2>
                 <p>
-                  Binde deinen Urlaubsplan per Direkt-Button in <strong>Google Kalender</strong>, Apple Kalender oder Outlook ein. Mit einem kostenlosen Konto kannst du mehrere getrennte Kalender-Feeds mit eigenen Filtern anlegen – z. B. einen Feed fürs Büro ohne private Notizen und einen privaten Feed mit Feiertagen &amp; Schulferien.
+                  {t(
+                    'Binde deinen Urlaubsplan per Direkt-Button in Google Kalender, Apple Kalender oder Outlook ein. Mit einem kostenlosen Konto kannst du mehrere getrennte Kalender-Feeds mit eigenen Filtern anlegen – z. B. einen Feed fürs Büro ohne private Notizen und einen privaten Feed mit Feiertagen & Schulferien.',
+                    'Subscribe directly in Google Calendar, Apple Calendar, or Outlook. With a free account, create multiple filtered feeds — e.g. one for work without private notes and one personal feed with holidays.',
+                  )}
                 </p>
               </div>
             </div>
@@ -3245,15 +3256,15 @@ export function CalendarClient({
             <div className="border-t pt-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold text-foreground text-xs">
-                  Brückentage &amp; Schulferien {year} nach Bundesland (Direktübersicht)
+                  {t(`Brückentage & Schulferien ${year} nach Bundesland (Direktübersicht)`, `Bridge Days & School Holidays ${year} by German State`)}
                 </h2>
                 <div className="flex items-center gap-2">
                   <Link href={`/brueckentage/${year}`} className="text-primary underline font-medium">
-                    Alle Brückentage {year}
+                    {t(`Alle Brückentage ${year}`, `All bridge days ${year}`)}
                   </Link>
                   <span>·</span>
                   <Link href={`/brueckentage/${year + 1}`} className="text-primary underline font-medium">
-                    Vorschau {year + 1}
+                    {t(`Vorschau ${year + 1}`, `Preview ${year + 1}`)}
                   </Link>
                 </div>
               </div>

@@ -7,6 +7,8 @@ import {
   type CalendarViewSharedProps,
 } from './use-calendar-view-state'
 import { DEFAULT_WORK_DAYS } from '@/lib/vacation-accounting'
+import { useLanguage } from '@/components/i18n/language-provider'
+import { ENTRY_TYPE_LABELS } from '@/lib/i18n'
 
 export type { CalendarInteractionMode }
 
@@ -15,6 +17,7 @@ interface YearViewProps extends CalendarViewSharedProps {
 }
 
 export function YearView(props: YearViewProps) {
+  const { language, t } = useLanguage()
   const {
     year,
     todayKey,
@@ -55,7 +58,9 @@ export function YearView(props: YearViewProps) {
           role="status"
           className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-full border bg-card/95 px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur"
         >
-          {dragSelectedDates.size} Tage ausgewählt ({selectedType === 'vacation' ? '🌴 Urlaub' : selectedType === 'gleittag' ? '⏰ Gleittag' : selectedType === 'special' ? '✨ Sonderurlaub / Frei' : '📝 Notiz / Event'}) – Loslassen zum Anwenden
+          {dragSelectedDates.size} {t('Tage ausgewählt', 'days selected')} (
+          {selectedType === 'vacation' ? '🌴 ' : selectedType === 'gleittag' ? '⏰ ' : selectedType === 'special' ? '✨ ' : '📝 '}
+          {ENTRY_TYPE_LABELS[language][selectedType]}) – {t('Loslassen zum Anwenden', 'Release to apply')}
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 print:grid-cols-4 gap-3 sm:gap-4 print:gap-2">

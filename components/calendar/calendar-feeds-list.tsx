@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useLanguage } from '@/components/i18n/language-provider'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -27,8 +28,10 @@ interface CalendarFeedsListProps {
 
 const PRESETS = [
   {
-    label: '🌴 Nur Urlaub & Gleittage',
-    name: 'Urlaub & Gleittage',
+    deLabel: '🌴 Nur Urlaub & Gleittage',
+    enLabel: '🌴 Vacation & flex days only',
+    deName: 'Urlaub & Gleittage',
+    enName: 'Vacation & flex days',
     includeVacations: true,
     includeGleittage: true,
     includeNotes: false,
@@ -38,8 +41,10 @@ const PRESETS = [
     includeBridgeDays: false,
   },
   {
-    label: '🏫 Nur Ferien & Feiertage',
-    name: 'Ferien & Feiertage',
+    deLabel: '🏫 Nur Ferien & Feiertage',
+    enLabel: '🏫 School & public holidays only',
+    deName: 'Ferien & Feiertage',
+    enName: 'School & public holidays',
     includeVacations: false,
     includeGleittage: false,
     includeNotes: false,
@@ -49,8 +54,10 @@ const PRESETS = [
     includeBridgeDays: false,
   },
   {
-    label: '🏢 Büro / Team (ohne Notizen)',
-    name: 'Abwesenheiten (Büro)',
+    deLabel: '🏢 Büro / Team (ohne Notizen)',
+    enLabel: '🏢 Office / Team (without notes)',
+    deName: 'Abwesenheiten (Büro)',
+    enName: 'Absences (Office)',
     includeVacations: true,
     includeGleittage: true,
     includeNotes: false,
@@ -60,8 +67,10 @@ const PRESETS = [
     includeBridgeDays: false,
   },
   {
-    label: '🌉 Notizen & Brückentage',
-    name: 'Notizen & Brückentage',
+    deLabel: '🌉 Notizen & Brückentage',
+    enLabel: '🌉 Notes & bridge days',
+    deName: 'Notizen & Brückentage',
+    enName: 'Notes & bridge days',
     includeVacations: false,
     includeGleittage: false,
     includeNotes: true,
@@ -79,6 +88,7 @@ export function CalendarFeedsList({
   locationReady,
   regionLabel,
 }: CalendarFeedsListProps) {
+  const { isEn, t } = useLanguage()
   const queryClient = useQueryClient()
   const [newName, setNewName] = useState('')
   const [creating, setCreating] = useState(false)
@@ -122,7 +132,7 @@ export function CalendarFeedsList({
             ...(preset.color ? { color: preset.color } : {}),
           }
         : {
-            name: newName.trim() || `Weiteres Kalender-Abo ${feeds.length + 1}`,
+            name: newName.trim() || t(`Weiteres Kalender-Abo ${feeds.length + 1}`, `Additional calendar feed ${feeds.length + 1}`),
           }
 
       const res = await fetch('/api/calendar/feeds', {
@@ -131,12 +141,12 @@ export function CalendarFeedsList({
         body: JSON.stringify(payload),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Kalender-Abo konnte nicht angelegt werden.')
+      if (!res.ok) throw new Error(data.error || t('Kalender-Abo konnte nicht angelegt werden.', 'Could not create calendar feed.'))
       setNewName('')
       if (data.feed?.id) setExpandedId(data.feed.id)
       await refreshProfile()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler beim Erstellen.')
+      setError(err instanceof Error ? err.message : t('Fehler beim Erstellen.', 'Error while creating.'))
     } finally {
       setCreating(false)
     }
@@ -152,7 +162,7 @@ export function CalendarFeedsList({
         body: JSON.stringify({ id, ...patch }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Änderung fehlgeschlagen.')
+      if (!res.ok) throw new Error(data.error || t('Änderung fehlgeschlagen.', 'Update failed.'))
       queryClient.setQueryData<UserProfile>(['profile'], prev =>
         prev
           ? {
@@ -163,14 +173,17 @@ export function CalendarFeedsList({
       )
       await refreshProfile()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler beim Speichern.')
+      setError(err instanceof Error ? err.message : t('Fehler beim Speichern.', 'Error while saving.'))
     } finally {
       setBusyId(null)
     }
   }
 
   async function deleteFeed(id: string, name: string) {
-    if (!confirm(`Kalender-Abo „${name}“ wirklich löschen? Der zugehörige Abo-Link funktioniert danach nicht mehr.`)) return
+    if (!confirm(t(
+      `Kalender-Abo „${name}“ wirklich löschen? Der zugehörige Abo-Link funktioniert danach nicht mehr.`,
+      `Really delete calendar feed "${name}"? Its subscription URL will stop working.`,
+    ))) return
     setBusyId(id)
     setError('')
     try {
@@ -180,10 +193,10 @@ export function CalendarFeedsList({
         body: JSON.stringify({ id }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Löschen fehlgeschlagen.')
+      if (!res.ok) throw new Error(data.error || t('Löschen fehlgeschlagen.', 'Deletion failed.'))
       await refreshProfile()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler beim Löschen.')
+      setError(err instanceof Error ? err.message : t('Fehler beim Löschen.', 'Error while deleting.'))
     } finally {
       setBusyId(null)
     }
@@ -195,7 +208,7 @@ export function CalendarFeedsList({
       setCopiedId(id)
       setTimeout(() => setCopiedId(null), 2000)
     } catch {
-      setError('Kopieren nicht möglich. Bitte markiere den Link manuell.')
+      setError(t('Kopieren nicht möglich. Bitte markiere den Link manuell.', 'Could not copy. Please select the link manually.'))
     }
   }
 
@@ -205,10 +218,13 @@ export function CalendarFeedsList({
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Layers className="h-4 w-4 text-primary" />
-            Separate Kalender-Abos nach Kategorien ({feeds.length})
+            {t(`Separate Kalender-Abos nach Kategorien (${feeds.length})`, `Separate calendar feeds by category (${feeds.length})`)}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Erstelle eigene Kalender-Links mit unterschiedlichen Filtern – z.B. um Urlaub, Schulferien oder Büro-Abwesenheiten in Google Kalender oder Outlook farblich getrennt einzuordnen.
+            {t(
+              'Erstelle eigene Kalender-Links mit unterschiedlichen Filtern – z.B. um Urlaub, Schulferien oder Büro-Abwesenheiten in Google Kalender oder Outlook farblich getrennt einzuordnen.',
+              'Create separate calendar links with different filters – e.g. to color-code vacation, school holidays, or office absences separately in Google Calendar or Outlook.',
+            )}
           </p>
         </div>
       </div>
@@ -222,23 +238,26 @@ export function CalendarFeedsList({
       {/* Quick Presets */}
       <div className="space-y-2">
         <span className="text-[11px] font-medium text-muted-foreground block">
-          Schnell-Vorlage hinzufügen:
+          {t('Schnell-Vorlage hinzufügen:', 'Add quick preset:')}
         </span>
         <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map(preset => (
-            <Button
-              key={preset.name}
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={creating}
-              onClick={() => void createFeed(preset)}
-              className="h-7 text-xs"
-            >
-              <Plus className="h-3 w-3 mr-1" />
-              {preset.label}
-            </Button>
-          ))}
+          {PRESETS.map(preset => {
+            const presetName = isEn ? preset.enName : preset.deName
+            return (
+              <Button
+                key={preset.deName}
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={creating}
+                onClick={() => void createFeed({ ...preset, name: presetName })}
+                className="h-7 text-xs"
+              >
+                <Plus className="h-3 w-3 mr-1" />
+                {isEn ? preset.enLabel : preset.deLabel}
+              </Button>
+            )
+          })}
           {sharedOverlays.map(ov => (
             <Button
               key={ov.id}
@@ -264,7 +283,7 @@ export function CalendarFeedsList({
               className="h-7 text-xs gap-1.5"
             >
               <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: ov.color }} />
-              Nur {ov.label}
+              {t(`Nur ${ov.label}`, `Only ${ov.label}`)}
             </Button>
           ))}
         </div>
@@ -273,7 +292,7 @@ export function CalendarFeedsList({
           <input
             type="text"
             maxLength={60}
-            placeholder="Eigener Name (z.B. Familienkalender, Vereinsplanung…)"
+            placeholder={t('Eigener Name (z.B. Familienkalender, Vereinsplanung…)', 'Custom name (e.g. Family calendar, Team absences…)')}
             value={newName}
             onChange={e => setNewName(e.target.value)}
             className="min-h-9 flex-1 rounded-lg border bg-background px-3 text-xs"
@@ -286,7 +305,7 @@ export function CalendarFeedsList({
             className="h-9 w-full sm:w-auto shrink-0"
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
-            Kalender-Abo anlegen
+            {t('Kalender-Abo anlegen', 'Create calendar feed')}
           </Button>
         </div>
       </div>
@@ -301,18 +320,18 @@ export function CalendarFeedsList({
               ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`
               : ''
             const outlookUrl = feedUrl
-              ? `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feedUrl)}&name=${encodeURIComponent(`Urlaubsplaner – ${feed.name}`)}`
+              ? `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feedUrl)}&name=${encodeURIComponent(`${t('Urlaubsplaner', 'Vacation Planner')} – ${feed.name}`)}`
               : ''
             const isExpanded = expandedId === feed.id
 
             const activeTags: string[] = []
-            if (feed.includeVacations) activeTags.push('🌴 Urlaub')
-            if (feed.includeGleittage) activeTags.push('⏰ Gleittag')
-            if (feed.includeNotes) activeTags.push('📝 Notizen')
-            if (feed.includePublicHolidays) activeTags.push('🎉 Feiertage')
-            if (feed.includeSchoolHolidays) activeTags.push('🏫 Ferien')
-            if (feed.includeBridgeDays) activeTags.push('🌉 Brückentage')
-            if (feed.includeSharedOverlays) activeTags.push('🤝 Geteilte Pläne')
+            if (feed.includeVacations) activeTags.push(t('🌴 Urlaub', '🌴 Vacation'))
+            if (feed.includeGleittage) activeTags.push(t('⏰ Gleittag', '⏰ Flex day'))
+            if (feed.includeNotes) activeTags.push(t('📝 Notizen', '📝 Notes'))
+            if (feed.includePublicHolidays) activeTags.push(t('🎉 Feiertage', '🎉 Holidays'))
+            if (feed.includeSchoolHolidays) activeTags.push(t('🏫 Ferien', '🏫 School holidays'))
+            if (feed.includeBridgeDays) activeTags.push(t('🌉 Brückentage', '🌉 Bridge days'))
+            if (feed.includeSharedOverlays) activeTags.push(t('🤝 Geteilte Pläne', '🤝 Shared plans'))
 
             return (
               <div key={feed.id} className="rounded-xl border bg-background/70 p-3 space-y-3">
@@ -325,7 +344,7 @@ export function CalendarFeedsList({
                     {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                     <span>{feed.name}</span>
                     <span className="text-[11px] font-normal text-muted-foreground">
-                      ({activeTags.length > 0 ? activeTags.join(', ') : 'Leer'})
+                      ({activeTags.length > 0 ? activeTags.join(', ') : t('Leer', 'Empty')})
                     </span>
                   </button>
                   <div className="flex items-center gap-1.5">
@@ -337,7 +356,7 @@ export function CalendarFeedsList({
                       onClick={() => void copyFeedUrl(feed.id, feedUrl)}
                     >
                       {copiedId === feed.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                      <span className="ml-1">{copiedId === feed.id ? 'Kopiert' : 'Link'}</span>
+                      <span className="ml-1">{copiedId === feed.id ? t('Kopiert', 'Copied') : t('Link', 'Link')}</span>
                     </Button>
                     <Button
                       type="button"
@@ -346,7 +365,7 @@ export function CalendarFeedsList({
                       disabled={busyId === feed.id}
                       onClick={() => void deleteFeed(feed.id, feed.name)}
                       className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                      aria-label={`Kalender-Abo ${feed.name} löschen`}
+                      aria-label={t(`Kalender-Abo ${feed.name} löschen`, `Delete calendar feed ${feed.name}`)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -356,7 +375,7 @@ export function CalendarFeedsList({
                 {isExpanded && (
                   <div className="space-y-3 border-t pt-3 text-xs">
                     <label className="block space-y-1 font-medium">
-                      Name des Kalender-Abos
+                      {t('Name des Kalender-Abos', 'Calendar feed name')}
                       <input
                         type="text"
                         maxLength={60}
@@ -373,28 +392,28 @@ export function CalendarFeedsList({
 
                     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>🌴 Urlaubstage</span>
+                        <span>🌴 {t('Urlaubstage', 'Vacation days')}</span>
                         <Switch
                           checked={feed.includeVacations}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeVacations: checked })}
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>⏰ Gleittage</span>
+                        <span>⏰ {t('Gleittage', 'Flex days')}</span>
                         <Switch
                           checked={feed.includeGleittage}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeGleittage: checked })}
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>📝 Meine Notizen</span>
+                        <span>📝 {t('Meine Notizen', 'My notes')}</span>
                         <Switch
                           checked={feed.includeNotes}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeNotes: checked })}
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>🔒 Notiz-Texte zeigen</span>
+                        <span>🔒 {t('Notiz-Texte zeigen', 'Show note texts')}</span>
                         <Switch
                           checked={feed.includeNoteTitles}
                           disabled={!feed.includeNotes}
@@ -402,7 +421,7 @@ export function CalendarFeedsList({
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>🎉 Feiertage ({regionLabel})</span>
+                        <span>🎉 {t('Feiertage', 'Public holidays')} ({regionLabel})</span>
                         <Switch
                           checked={feed.includePublicHolidays}
                           disabled={!locationReady}
@@ -410,7 +429,7 @@ export function CalendarFeedsList({
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>🏫 Schulferien ({regionLabel})</span>
+                        <span>🏫 {t('Schulferien', 'School holidays')} ({regionLabel})</span>
                         <Switch
                           checked={feed.includeSchoolHolidays}
                           disabled={!locationReady}
@@ -418,7 +437,7 @@ export function CalendarFeedsList({
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1 sm:col-span-2">
-                        <span>🌉 Brückentag-Empfehlungen</span>
+                        <span>🌉 {t('Brückentag-Empfehlungen', 'Bridge day recommendations')}</span>
                         <Switch
                           checked={feed.includeBridgeDays}
                           disabled={!locationReady}
@@ -426,7 +445,7 @@ export function CalendarFeedsList({
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1 sm:col-span-2">
-                        <span>🤝 Geteilte Pläne einbeziehen ({sharedOverlays.length})</span>
+                        <span>🤝 {t('Geteilte Pläne einbeziehen', 'Include shared plans')} ({sharedOverlays.length})</span>
                         <Switch
                           checked={Boolean(feed.includeSharedOverlays)}
                           disabled={sharedOverlays.length === 0}
@@ -438,7 +457,7 @@ export function CalendarFeedsList({
                     {feed.includeSharedOverlays && sharedOverlays.length > 0 && (
                       <div className="rounded-md border bg-card/70 p-2 space-y-1.5">
                         <span className="font-medium text-muted-foreground block">
-                          Ausgewählte geteilte Pläne (leer = alle aktivierten):
+                          {t('Ausgewählte geteilte Pläne (leer = alle aktivierten):', 'Selected shared plans (empty = all enabled):')}
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                           {sharedOverlays.map(ov => {
@@ -470,12 +489,12 @@ export function CalendarFeedsList({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1.5">
                       <span className="text-muted-foreground">
-                        Kalenderfarbe (für Apple Kalender &amp; RFC 7986 Clients):
+                        {t('Kalenderfarbe (für Apple Kalender & RFC 7986 Clients):', 'Calendar color (for Apple Calendar & RFC 7986 clients):')}
                       </span>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
-                          aria-label={`Kalenderfarbe für ${feed.name}`}
+                          aria-label={t(`Kalenderfarbe für ${feed.name}`, `Calendar color for ${feed.name}`)}
                           value={feed.color || '#3b82f6'}
                           onChange={e => void updateFeed(feed.id, { color: e.target.value })}
                           className="h-6 w-8 cursor-pointer rounded border bg-transparent p-0"
@@ -486,7 +505,7 @@ export function CalendarFeedsList({
                             onClick={() => void updateFeed(feed.id, { color: null })}
                             className="text-[11px] text-muted-foreground hover:text-foreground underline"
                           >
-                            Zurücksetzen
+                            {t('Zurücksetzen', 'Reset')}
                           </button>
                         )}
                       </div>
@@ -494,7 +513,7 @@ export function CalendarFeedsList({
 
                     <input
                       readOnly
-                      aria-label={`Abo-Link für ${feed.name}`}
+                      aria-label={t(`Abo-Link für ${feed.name}`, `Subscription link for ${feed.name}`)}
                       value={feedUrl}
                       className="min-h-9 w-full rounded-lg border bg-muted px-2.5 font-mono text-[11px]"
                     />
@@ -503,14 +522,14 @@ export function CalendarFeedsList({
                       {googleUrl && (
                         <Button asChild size="sm" className="h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs">
                           <a href={googleUrl} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> Google Kalender
+                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> {t('Google Kalender', 'Google Calendar')}
                           </a>
                         </Button>
                       )}
                       {webcalUrl && (
                         <Button asChild size="sm" variant="secondary" className="h-8 text-xs">
                           <a href={webcalUrl}>
-                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> Apple Kalender
+                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> {t('Apple Kalender', 'Apple Calendar')}
                           </a>
                         </Button>
                       )}
@@ -527,13 +546,13 @@ export function CalendarFeedsList({
                         variant="ghost"
                         disabled={busyId === feed.id}
                         onClick={() => {
-                          if (confirm('Diesen Abo-Link wirklich neu generieren?')) {
+                          if (confirm(t('Diesen Abo-Link wirklich neu generieren?', 'Really regenerate this subscription link?'))) {
                             void updateFeed(feed.id, { rotateToken: true })
                           }
                         }}
                         className="h-8 text-xs"
                       >
-                        <RefreshCw className="h-3.5 w-3.5 mr-1" /> Link erneuern
+                        <RefreshCw className="h-3.5 w-3.5 mr-1" /> {t('Link erneuern', 'Regenerate link')}
                       </Button>
                     </div>
                   </div>

@@ -6,6 +6,7 @@ import Script from 'next/script'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
+import { useLanguage } from '@/components/i18n/language-provider'
 
 export interface CookieConsentState {
   version: number
@@ -40,18 +41,20 @@ export function openCookieSettings() {
 }
 
 export function CookieSettingsButton() {
+  const { t } = useLanguage()
   return (
     <button
       type="button"
       onClick={openCookieSettings}
       className="underline hover:text-foreground transition-colors cursor-pointer"
     >
-      Cookie-Einstellungen
+      {t('Cookie-Einstellungen', 'Cookie Settings')}
     </button>
   )
 }
 
 export function CookieBanner() {
+  const { t } = useLanguage()
   const [mounted, setMounted] = useState(false)
   const [consent, setConsent] = useState<CookieConsentState | null>(null)
   const [bannerOpen, setBannerOpen] = useState(false)
@@ -133,10 +136,10 @@ export function CookieBanner() {
                 </div>
                 <div>
                   <h2 id="cookie-banner-title" className="text-base font-semibold">
-                    Datenschutz &amp; Cookie-Einstellungen
+                    {t('Datenschutz & Cookie-Einstellungen', 'Privacy & Cookie Settings')}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Transparent, werbefrei und DSGVO- / TDDDG-konform
+                    {t('Transparent, werbefrei und DSGVO- / TDDDG-konform', 'Transparent, ad-free, and GDPR-compliant')}
                   </p>
                 </div>
               </div>
@@ -148,7 +151,7 @@ export function CookieBanner() {
                     setDetailsOpen(false)
                   }}
                   className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  aria-label="Schließen"
+                  aria-label={t('Schließen', 'Close')}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -156,7 +159,10 @@ export function CookieBanner() {
             </div>
 
             <p className="mt-3 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Wir nutzen technisch notwendige Speicherfunktionen (LocalStorage &amp; Sitzungs-Cookies), damit deine Urlaubsplanung auf deinem Gerät und in deinem Konto zuverlässig funktioniert. Mit deiner freiwilligen Einwilligung helfen uns datenschutzfreundliche, selbst gehostete Statistiken (ohne Werbe-Tracking oder Weitergabe an Dritte), den Urlaubsplaner weiter zu verbessern. Du kannst deine Auswahl jederzeit im Footer unter „Cookie-Einstellungen“ ändern.
+              {t(
+                'Wir nutzen technisch notwendige Speicherfunktionen (LocalStorage & Sitzungs-Cookies), damit deine Urlaubsplanung auf deinem Gerät und in deinem Konto zuverlässig funktioniert. Mit deiner freiwilligen Einwilligung helfen uns datenschutzfreundliche, selbst gehostete Statistiken (ohne Werbe-Tracking oder Weitergabe an Dritte), den Urlaubsplaner weiter zu verbessern. Du kannst deine Auswahl jederzeit im Footer unter „Cookie-Einstellungen“ ändern.',
+                'We use strictly necessary storage (LocalStorage & session cookies) so your vacation plan works reliably on your device and in your account. With your optional consent, privacy-friendly self-hosted analytics (no ad tracking or third-party sharing) help us improve the Vacation Planner. You can change your choice anytime in the footer under "Cookie Settings".',
+              )}
             </p>
 
             {detailsOpen && (
@@ -164,66 +170,75 @@ export function CookieBanner() {
                 <div className="flex items-start justify-between gap-4 border-b pb-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground">1. Technisch notwendig</span>
+                      <span className="font-semibold text-foreground">{t('1. Technisch notwendig', '1. Strictly necessary')}</span>
                       <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                        Immer aktiv
+                        {t('Immer aktiv', 'Always active')}
                       </span>
                     </div>
                     <p className="text-muted-foreground">
-                      Speichert deinen Urlaubsplan lokal im Browser (`localStorage`), sichert die Anmeldung (Sitzungs- &amp; CSRF-Schutz-Cookie) und merkt sich deine Cookie-Auswahl (§ 25 Abs. 2 Nr. 2 TDDDG, Art. 6 Abs. 1 lit. b/f DSGVO).
+                      {t(
+                        'Speichert deinen Urlaubsplan lokal im Browser (`localStorage`), sichert die Anmeldung (Sitzungs- & CSRF-Schutz-Cookie) und merkt sich deine Cookie-Auswahl (§ 25 Abs. 2 Nr. 2 TDDDG, Art. 6 Abs. 1 lit. b/f DSGVO).',
+                        'Stores your vacation plan locally in the browser (`localStorage`), secures login (session & CSRF cookies), and remembers your cookie consent.',
+                      )}
                     </p>
                   </div>
-                  <Switch checked disabled aria-label="Technisch notwendig (immer aktiv)" />
+                  <Switch checked disabled aria-label={t('Technisch notwendig (immer aktiv)', 'Strictly necessary (always active)')} />
                 </div>
 
                 <div className="flex items-start justify-between gap-4 border-b pb-3">
                   <div className="space-y-0.5">
                     <label htmlFor="consent-preferences" className="font-semibold text-foreground cursor-pointer">
-                      2. Komfort &amp; Darstellung
+                      {t('2. Komfort & Darstellung', '2. Preferences & Display')}
                     </label>
                     <p className="text-muted-foreground">
-                      Merkt sich erweiterte Ansichts-Optionen wie dein gewähltes Farbschema (Hell-/Dunkelmodus) und lokal eingeblendete Vergleichspläne.
+                      {t(
+                        'Merkt sich erweiterte Ansichts-Optionen wie dein gewähltes Farbschema (Hell-/Dunkelmodus) und lokal eingeblendete Vergleichspläne.',
+                        'Remembers display options such as your chosen theme (light/dark mode), language, and locally shown shared plans.',
+                      )}
                     </p>
                   </div>
                   <Switch
                     id="consent-preferences"
                     checked={preferencesChecked}
                     onCheckedChange={setPreferencesChecked}
-                    aria-label="Komfort und Darstellung"
+                    aria-label={t('Komfort und Darstellung', 'Preferences and display')}
                   />
                 </div>
 
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-0.5">
                     <label htmlFor="consent-analytics" className="font-semibold text-foreground cursor-pointer">
-                      3. Anonyme Nutzungsstatistik (Umami)
+                      {t('3. Anonyme Nutzungsstatistik (Umami)', '3. Anonymous Usage Analytics (Umami)')}
                     </label>
                     <p className="text-muted-foreground">
-                      Erfasst anonymisierte Seitenaufrufe über unsere eigene Umami-Instanz in Europa (§ 25 Abs. 1 TDDDG, Art. 6 Abs. 1 lit. a DSGVO). Keine Werbe-Cookies, kein Fingerprinting, keine Datenweitergabe an Dritte.
+                      {t(
+                        'Erfasst anonymisierte Seitenaufrufe über unsere eigene Umami-Instanz in Europa (§ 25 Abs. 1 TDDDG, Art. 6 Abs. 1 lit. a DSGVO). Keine Werbe-Cookies, kein Fingerprinting, keine Datenweitergabe an Dritte.',
+                        'Collects anonymized page views via our self-hosted Umami instance in Europe. No ad cookies, no fingerprinting, no third-party data sharing.',
+                      )}
                     </p>
                   </div>
                   <Switch
                     id="consent-analytics"
                     checked={analyticsChecked}
                     onCheckedChange={setAnalyticsChecked}
-                    aria-label="Anonyme Nutzungsstatistik"
+                    aria-label={t('Anonyme Nutzungsstatistik', 'Anonymous usage analytics')}
                   />
-                                </div>
+                </div>
               </div>
             )}
 
             <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 <Link href="/impressum" className="underline hover:text-foreground">
-                  Impressum
+                  {t('Impressum', 'Imprint')}
                 </Link>
                 <span>·</span>
                 <Link href="/datenschutz" className="underline hover:text-foreground">
-                  Datenschutzerklärung
+                  {t('Datenschutzerklärung', 'Privacy Policy')}
                 </Link>
                 <span>·</span>
                 <Link href="/kontakt" className="underline hover:text-foreground">
-                  Kontakt
+                  {t('Kontakt', 'Contact')}
                 </Link>
                 <span>·</span>
                 <button
@@ -232,7 +247,7 @@ export function CookieBanner() {
                   className="inline-flex items-center gap-1 font-medium text-foreground underline"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
-                  {detailsOpen ? 'Details ausblenden' : 'Einstellungen anpassen'}
+                  {detailsOpen ? t('Details ausblenden', 'Hide details') : t('Einstellungen anpassen', 'Customize settings')}
                 </button>
               </div>
 
@@ -245,7 +260,7 @@ export function CookieBanner() {
                   className="font-medium border-foreground/25"
                   onClick={() => saveDecision(false, false)}
                 >
-                  Nur notwendige
+                  {t('Nur notwendige', 'Essential only')}
                 </Button>
                 {detailsOpen && (
                   <Button
@@ -255,7 +270,7 @@ export function CookieBanner() {
                     className="font-medium"
                     onClick={() => saveDecision(preferencesChecked, analyticsChecked)}
                   >
-                    Auswahl speichern
+                    {t('Auswahl speichern', 'Save selection')}
                   </Button>
                 )}
                 <Button
@@ -265,7 +280,7 @@ export function CookieBanner() {
                   className="font-medium"
                   onClick={() => saveDecision(true, true)}
                 >
-                  Alle akzeptieren
+                  {t('Alle akzeptieren', 'Accept all')}
                 </Button>
               </div>
             </div>

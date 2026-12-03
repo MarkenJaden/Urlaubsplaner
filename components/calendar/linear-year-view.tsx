@@ -4,6 +4,8 @@ import { useMemo } from 'react'
 import { getDaysInMonth } from 'date-fns'
 import { StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useLanguage } from '@/components/i18n/language-provider'
+import { ENTRY_TYPE_LABELS, SHORT_MONTH_NAMES, WEEKDAY_FULL, WEEKDAY_INITIAL } from '@/lib/i18n'
 import {
   useCalendarViewState,
   getHolidayDisplayName,
@@ -16,13 +18,13 @@ import {
   holidayDateSet,
   vacationDayCost,
 } from '@/lib/vacation-accounting'
+import type { AppLanguage } from '@/types'
 
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] as const
-const WEEKDAY_INITIAL = ['S', 'M', 'D', 'M', 'D', 'F', 'S'] as const
-const WEEKDAY_FULL = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'] as const
-
-function formatTitleDate(year: number, monthIdx: number, dayNumber: number, weekdayIndex: number): string {
-  return `${String(dayNumber).padStart(2, '0')}.${String(monthIdx + 1).padStart(2, '0')}.${year} (${WEEKDAY_FULL[weekdayIndex]})`
+function formatTitleDate(year: number, monthIdx: number, dayNumber: number, weekdayIndex: number, lang: AppLanguage): string {
+  const dd = String(dayNumber).padStart(2, '0')
+  const mm = String(monthIdx + 1).padStart(2, '0')
+  const wd = WEEKDAY_FULL[lang][weekdayIndex]
+  return lang === 'en' ? `${year}-${mm}-${dd} (${wd})` : `${dd}.${mm}.${year} (${wd})`
 }
 
 function getHeatmapTint(value?: number): string {
@@ -34,6 +36,7 @@ function getHeatmapTint(value?: number): string {
 }
 
 export function LinearYearView(props: CalendarViewSharedProps) {
+  const { language, t } = useLanguage()
   const {
     year,
     entries,
@@ -93,6 +96,9 @@ export function LinearYearView(props: CalendarViewSharedProps) {
     [year],
   )
 
+  const shortMonths = SHORT_MONTH_NAMES[language]
+  const weekdayInitials = WEEKDAY_INITIAL[language]
+
   return (
     <div className="relative space-y-2">
       {isDraggingRange && dragSelectedDates && dragSelectedDates.size > 1 && (
@@ -100,22 +106,24 @@ export function LinearYearView(props: CalendarViewSharedProps) {
           role="status"
           className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-full border bg-card/95 px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur"
         >
-          {dragSelectedDates.size} Tage ausgewählt ({selectedType === 'vacation' ? '🌴 Urlaub' : selectedType === 'gleittag' ? '⏰ Gleittag' : selectedType === 'special' ? '✨ Sonderurlaub / Frei' : '📝 Notiz / Event'}) – Loslassen zum Anwenden
+          {dragSelectedDates.size} {t('Tage ausgewählt', 'days selected')} (
+          {selectedType === 'vacation' ? '🌴 ' : selectedType === 'gleittag' ? '⏰ ' : selectedType === 'special' ? '✨ ' : '📝 '}
+          {ENTRY_TYPE_LABELS[language][selectedType]}) – {t('Loslassen zum Anwenden', 'Release to apply')}
         </div>
       )}
 
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/35 px-3 py-2 text-xs">
           <span className="font-semibold text-foreground">
-            Monatszeilen {year} – Durchgehende Jahresleiste
+            {t(`Monatszeilen ${year} – Durchgehende Jahresleiste`, `Month Rows ${year} – Linear Year Timeline`)}
           </span>
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-blue-600" /> Urlaub</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-purple-600" /> Gleittag</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-cyan-600" /> Sonderurlaub</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-200 border border-emerald-500/60 dark:bg-emerald-500/40" /> Feiertag</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-amber-200 border border-amber-400 dark:bg-amber-400/35" /> Schulferien</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-orange-200 border border-orange-400 dark:bg-orange-500/35" /> Brückentag</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-blue-600" /> {t('Urlaub', 'Vacation')}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-purple-600" /> {t('Gleittag', 'Flex day')}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-cyan-600" /> {t('Sonderurlaub', 'Special')}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-200 border border-emerald-500/60 dark:bg-emerald-500/40" /> {t('Feiertag', 'Holiday')}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-amber-200 border border-amber-400 dark:bg-amber-400/35" /> {t('Schulferien', 'School breaks')}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-orange-200 border border-orange-400 dark:bg-orange-500/35" /> {t('Brückentag', 'Bridge day')}</span>
           </div>
         </div>
 
@@ -124,7 +132,7 @@ export function LinearYearView(props: CalendarViewSharedProps) {
             <thead>
               <tr className="border-b border-border bg-muted/50 text-muted-foreground">
                 <th scope="col" className="sticky left-0 z-10 w-16 border-r border-border bg-card px-2 py-1.5 text-left font-semibold text-foreground">
-                  Monat
+                  {t('Monat', 'Month')}
                 </th>
                 {Array.from({ length: 31 }, (_, i) => (
                   <th key={i + 1} scope="col" className="border-r border-border/50 px-0.5 py-1 text-center font-medium tabular-nums">
@@ -132,12 +140,12 @@ export function LinearYearView(props: CalendarViewSharedProps) {
                   </th>
                 ))}
                 <th scope="col" className="w-24 px-2 py-1.5 text-right font-semibold text-foreground">
-                  UT · AT
+                  {t('UT · AT', 'Vac · WD')}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {SHORT_MONTHS.map((monthLabel, monthIdx) => (
+              {shortMonths.map((monthLabel, monthIdx) => (
                 <tr key={monthLabel} className="border-b border-border/60 last:border-b-0">
                   <th
                     scope="row"
@@ -154,7 +162,7 @@ export function LinearYearView(props: CalendarViewSharedProps) {
                     const date = new Date(year, monthIdx, dayNum)
                     const preKey = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
                     const cell = getCellData(date, preKey)
-                    const wd = WEEKDAY_INITIAL[date.getDay()]
+                    const wd = weekdayInitials[date.getDay()]
                     const hasPlannedOff = Boolean(cell.vacation || cell.gleittag || cell.special)
                     const hasAnyEntry = hasPlannedOff || Boolean(cell.note)
                     const heatmapClass =
@@ -162,14 +170,14 @@ export function LinearYearView(props: CalendarViewSharedProps) {
                         ? getHeatmapTint(cell.heatmapValue)
                         : ''
 
-                    const titleParts: string[] = [formatTitleDate(year, monthIdx, dayNum, date.getDay())]
-                    if (cell.publicHoliday) titleParts.push(`Feiertag: ${getHolidayDisplayName(cell.publicHoliday)}`)
-                    if (cell.schoolHoliday) titleParts.push(`Schulferien: ${getHolidayDisplayName(cell.schoolHoliday)}`)
-                    if (cell.vacation) titleParts.push(`Urlaub${cell.vacation.title ? `: ${cell.vacation.title}` : ''}`)
-                    if (cell.gleittag) titleParts.push(`Gleittag${cell.gleittag.title ? `: ${cell.gleittag.title}` : ''}`)
-                    if (cell.special) titleParts.push(`Sonderurlaub${cell.special.title ? `: ${cell.special.title}` : ''}`)
-                    if (cell.note) titleParts.push(`Notiz: ${cell.note.title ?? 'Notiz'}`)
-                    if (cell.isVisibleBridgeDay) titleParts.push('Brückentag')
+                    const titleParts: string[] = [formatTitleDate(year, monthIdx, dayNum, date.getDay(), language)]
+                    if (cell.publicHoliday) titleParts.push(`${t('Feiertag', 'Holiday')}: ${getHolidayDisplayName(cell.publicHoliday, language)}`)
+                    if (cell.schoolHoliday) titleParts.push(`${t('Schulferien', 'School break')}: ${getHolidayDisplayName(cell.schoolHoliday, language)}`)
+                    if (cell.vacation) titleParts.push(`${t('Urlaub', 'Vacation')}${cell.vacation.title ? `: ${cell.vacation.title}` : ''}`)
+                    if (cell.gleittag) titleParts.push(`${t('Gleittag', 'Flex day')}${cell.gleittag.title ? `: ${cell.gleittag.title}` : ''}`)
+                    if (cell.special) titleParts.push(`${t('Sonderurlaub', 'Special leave')}${cell.special.title ? `: ${cell.special.title}` : ''}`)
+                    if (cell.note) titleParts.push(`${t('Notiz', 'Note')}: ${cell.note.title ?? t('Notiz', 'Note')}`)
+                    if (cell.isVisibleBridgeDay) titleParts.push(t('Brückentag', 'Bridge day'))
 
                     return (
                       <td key={cell.key} className="h-9 border-r border-border/50 p-0.5 align-middle">
@@ -230,10 +238,10 @@ export function LinearYearView(props: CalendarViewSharedProps) {
                   })}
                   <td className="px-2 py-1 text-right text-[10px] font-medium text-muted-foreground tabular-nums whitespace-nowrap">
                     <span className={vacationUsedByMonth[monthIdx] > 0 ? 'font-bold text-blue-600 dark:text-blue-400' : ''}>
-                      {formatDays(vacationUsedByMonth[monthIdx])} UT
+                      {formatDays(vacationUsedByMonth[monthIdx], language)} {t('UT', 'd')}
                     </span>
                     {' · '}
-                    <span>{formatDays(annualWorkDays.byMonth[monthIdx])} AT</span>
+                    <span>{formatDays(annualWorkDays.byMonth[monthIdx], language)} {t('AT', 'WD')}</span>
                   </td>
                 </tr>
               ))}

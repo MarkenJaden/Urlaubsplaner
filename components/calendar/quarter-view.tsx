@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { eachDayOfInterval, format, parseISO } from 'date-fns'
-import { de } from 'date-fns/locale'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { MonthGrid } from './month-grid'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { useLanguage } from '@/components/i18n/language-provider'
+import { ENTRY_TYPE_LABELS } from '@/lib/i18n'
 import {
   useCalendarViewState,
   getHolidayDisplayName,
@@ -25,13 +26,14 @@ interface QuarterViewProps extends CalendarViewSharedProps {
 }
 
 const QUARTERS = [
-  { index: 0, label: 'Q1', rangeLabel: 'Jan – Mär', months: [0, 1, 2] },
-  { index: 1, label: 'Q2', rangeLabel: 'Apr – Jun', months: [3, 4, 5] },
-  { index: 2, label: 'Q3', rangeLabel: 'Jul – Sep', months: [6, 7, 8] },
-  { index: 3, label: 'Q4', rangeLabel: 'Okt – Dez', months: [9, 10, 11] },
+  { index: 0, label: 'Q1', rangeDe: 'Jan – Mär', rangeEn: 'Jan – Mar', months: [0, 1, 2] },
+  { index: 1, label: 'Q2', rangeDe: 'Apr – Jun', rangeEn: 'Apr – Jun', months: [3, 4, 5] },
+  { index: 2, label: 'Q3', rangeDe: 'Jul – Sep', rangeEn: 'Jul – Sep', months: [6, 7, 8] },
+  { index: 3, label: 'Q4', rangeDe: 'Okt – Dez', rangeEn: 'Oct – Dec', months: [9, 10, 11] },
 ] as const
 
 export function QuarterView(props: QuarterViewProps) {
+  const { language, dateLocale, t } = useLanguage()
   const {
     year,
     todayKey,
@@ -39,7 +41,6 @@ export function QuarterView(props: QuarterViewProps) {
     rangeAnchorKey,
     entries,
     publicHolidays,
-    schoolHolidays,
     workDays = DEFAULT_WORK_DAYS,
     halfDaysChristmas = true,
     countWeekendsAsVacation = false,
@@ -157,7 +158,9 @@ export function QuarterView(props: QuarterViewProps) {
           role="status"
           className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-full border bg-card/95 px-4 py-1.5 text-xs font-semibold shadow-lg backdrop-blur"
         >
-          {dragSelectedDates.size} Tage ausgewählt ({selectedType === 'vacation' ? '🌴 Urlaub' : selectedType === 'gleittag' ? '⏰ Gleittag' : selectedType === 'special' ? '✨ Sonderurlaub / Frei' : '📝 Notiz / Event'}) – Loslassen zum Anwenden
+          {dragSelectedDates.size} {t('Tage ausgewählt', 'days selected')} (
+          {selectedType === 'vacation' ? '🌴 ' : selectedType === 'gleittag' ? '⏰ ' : selectedType === 'special' ? '✨ ' : '📝 '}
+          {ENTRY_TYPE_LABELS[language][selectedType]}) – {t('Loslassen zum Anwenden', 'Release to apply')}
         </div>
       )}
 
@@ -171,11 +174,11 @@ export function QuarterView(props: QuarterViewProps) {
             className="h-8 w-8"
             disabled={quarterIndex === 0}
             onClick={() => setQuarterIndex(q => Math.max(0, q - 1))}
-            aria-label="Vorheriges Quartal"
+            aria-label={t('Vorheriges Quartal', 'Previous quarter')}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <div className="inline-flex items-center rounded-lg border bg-background p-0.5" role="group" aria-label="Quartal auswählen">
+          <div className="inline-flex items-center rounded-lg border bg-background p-0.5" role="group" aria-label={t('Quartal auswählen', 'Select quarter')}>
             {QUARTERS.map(q => (
               <button
                 key={q.label}
@@ -189,7 +192,7 @@ export function QuarterView(props: QuarterViewProps) {
                 }`}
               >
                 <span className="font-bold">{q.label}</span>{' '}
-                <span className="hidden sm:inline opacity-85">({q.rangeLabel})</span>
+                <span className="hidden sm:inline opacity-85">({language === 'en' ? q.rangeEn : q.rangeDe})</span>
               </button>
             ))}
           </div>
@@ -200,7 +203,7 @@ export function QuarterView(props: QuarterViewProps) {
             className="h-8 w-8"
             disabled={quarterIndex === 3}
             onClick={() => setQuarterIndex(q => Math.min(3, q + 1))}
-            aria-label="Nächstes Quartal"
+            aria-label={t('Nächstes Quartal', 'Next quarter')}
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -212,26 +215,26 @@ export function QuarterView(props: QuarterViewProps) {
               className="h-7 px-2 text-xs"
               onClick={() => setQuarterIndex(currentQuarter)}
             >
-              Aktuelles Quartal
+              {t('Aktuelles Quartal', 'Current quarter')}
             </Button>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Badge variant="secondary" className="px-2 py-0.5">
-            Urlaub: {formatDays(quarterStats.vacationUsed)} T
+            {t('Urlaub:', 'Vacation:')} {formatDays(quarterStats.vacationUsed, language)} {t('T', 'd')}
           </Badge>
           <Badge variant="outline" className="px-2 py-0.5">
-            Arbeitstage: {formatDays(quarterStats.workdaysCount)}
+            {t('Arbeitstage:', 'Workdays:')} {formatDays(quarterStats.workdaysCount, language)}
           </Badge>
           {showPublicHolidays && (
             <Badge variant="outline" className="px-2 py-0.5 border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
-              Feiertage: {quarterStats.holidaysCount}
+              {t('Feiertage:', 'Holidays:')} {quarterStats.holidaysCount}
             </Badge>
           )}
           {showBridgeDays && (
             <Badge variant="outline" className="px-2 py-0.5 border-orange-500/40 text-orange-700 dark:text-orange-300">
-              Brückentage: {quarterStats.bridgeCount}
+              {t('Brückentage:', 'Bridge days:')} {quarterStats.bridgeCount}
             </Badge>
           )}
         </div>
@@ -279,18 +282,18 @@ export function QuarterView(props: QuarterViewProps) {
           {showPublicHolidays && (
             <div className="space-y-1">
               <p className="font-semibold text-emerald-700 dark:text-emerald-300">
-                Feiertage in {activeQuarter.label} {year}
+                {t(`Feiertage in ${activeQuarter.label} ${year}`, `Public holidays in ${activeQuarter.label} ${year}`)}
               </p>
               {quarterStats.quarterHolidays.length === 0 ? (
-                <p className="text-muted-foreground">Keine gesetzlichen Feiertage in diesem Quartal.</p>
+                <p className="text-muted-foreground">{t('Keine gesetzlichen Feiertage in diesem Quartal.', 'No public holidays in this quarter.')}</p>
               ) : (
                 <ul className="space-y-0.5 text-muted-foreground">
                   {quarterStats.quarterHolidays.map(h => (
                     <li key={h.id}>
                       <span className="font-medium text-foreground">
-                        {format(parseISO(h.startDate), 'dd.MM. (EEE)', { locale: de })}:
+                        {format(parseISO(h.startDate), language === 'en' ? 'MMM d (EEE)' : 'dd.MM. (EEE)', { locale: dateLocale })}:
                       </span>{' '}
-                      {getHolidayDisplayName(h)}
+                      {getHolidayDisplayName(h, language)}
                     </li>
                   ))}
                 </ul>
@@ -300,18 +303,18 @@ export function QuarterView(props: QuarterViewProps) {
           {showSchoolHolidays && (
             <div className="space-y-1">
               <p className="font-semibold text-amber-700 dark:text-amber-300">
-                Schulferien in {activeQuarter.label} {year}
+                {t(`Schulferien in ${activeQuarter.label} ${year}`, `School holidays in ${activeQuarter.label} ${year}`)}
               </p>
               {quarterStats.quarterSchool.length === 0 ? (
-                <p className="text-muted-foreground">Keine Schulferien in diesem Quartal.</p>
+                <p className="text-muted-foreground">{t('Keine Schulferien in diesem Quartal.', 'No school holidays in this quarter.')}</p>
               ) : (
                 <ul className="space-y-0.5 text-muted-foreground">
                   {quarterStats.quarterSchool.map(h => (
                     <li key={h.id}>
                       <span className="font-medium text-foreground">
-                        {format(parseISO(h.startDate), 'dd.MM.', { locale: de })} – {format(parseISO(h.endDate), 'dd.MM.yyyy', { locale: de })}:
+                        {format(parseISO(h.startDate), language === 'en' ? 'MMM d' : 'dd.MM.', { locale: dateLocale })} – {format(parseISO(h.endDate), language === 'en' ? 'MMM d, yyyy' : 'dd.MM.yyyy', { locale: dateLocale })}:
                       </span>{' '}
-                      {getHolidayDisplayName(h)}
+                      {getHolidayDisplayName(h, language)}
                     </li>
                   ))}
                 </ul>

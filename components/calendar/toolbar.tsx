@@ -24,6 +24,7 @@ import {
   exportConfigJSON, parseConfigJSON,
 } from '@/lib/export'
 import { formatDays, type FlexSummary } from '@/lib/vacation-accounting'
+import { useLanguage } from '@/components/i18n/language-provider'
 
 export interface SharedPlanStatSummary {
   id: string
@@ -92,6 +93,7 @@ export function Toolbar({
   onOpenScorecard, onPrintCalendar, onPrintRequestSheet,
   onImport, onImportConfig, onReset,
 }: ToolbarProps) {
+  const { language, t } = useLanguage()
   const remaining = vacationDaysTotal - vacationDaysUsed
   const fileInputRef = useRef<HTMLInputElement>(null)
   const configInputRef = useRef<HTMLInputElement>(null)
@@ -118,7 +120,7 @@ export function Toolbar({
   const handlePrint = () => window.print()
 
   const handleReset = () => {
-    if (confirm('Möchtest du wirklich alle Planungen aller Jahre löschen?')) onReset()
+    if (confirm(t('Möchtest du wirklich alle Planungen aller Jahre löschen?', 'Do you really want to delete all planned entries for all years?'))) onReset()
   }
 
   const handleImportClick = () => fileInputRef.current?.click()
@@ -132,7 +134,7 @@ export function Toolbar({
       const content = ev.target?.result as string
       const data = parseImportFile(content)
       if (data) onImport(data)
-      else alert('Die Datei enthält keine gültigen Urlaubsplaner-Daten.')
+      else alert(t('Die Datei enthält keine gültigen Urlaubsplaner-Daten.', 'The file does not contain valid Vacation Planner data.'))
     }
     reader.readAsText(file)
     e.target.value = ''
@@ -146,7 +148,7 @@ export function Toolbar({
       const content = ev.target?.result as string
       const data = parseConfigJSON(content)
       if (data && onImportConfig) onImportConfig(data)
-      else if (!data) alert('Die Datei enthält keine gültige Konfiguration.')
+      else if (!data) alert(t('Die Datei enthält keine gültige Konfiguration.', 'The file does not contain a valid configuration.'))
     }
     reader.readAsText(file)
     e.target.value = ''
@@ -157,11 +159,11 @@ export function Toolbar({
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-2.5">
         {/* Year Navigation */}
         <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1 md:flex md:w-auto">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onYearChange(year - 1)} aria-label="Vorheriges Jahr">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onYearChange(year - 1)} aria-label={t('Vorheriges Jahr', 'Previous year')}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="text-center text-lg font-bold md:w-14">{year}</span>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onYearChange(year + 1)} aria-label="Nächstes Jahr">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onYearChange(year + 1)} aria-label={t('Nächstes Jahr', 'Next year')}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
@@ -169,46 +171,46 @@ export function Toolbar({
         <div className="hidden h-5 w-px bg-border md:block" />
 
         {/* Entry Type Selector with Hotkey Hints & Matching Calendar Colors */}
-        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 md:flex" role="group" aria-label="Eintragstyp auswählen">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 md:flex" role="group" aria-label={t('Eintragstyp auswählen', 'Select entry type')}>
           <Button
             size="sm"
             variant={selectedType === 'vacation' ? 'default' : 'outline'}
             onClick={() => onTypeChange('vacation')}
             aria-pressed={selectedType === 'vacation'}
-            title="Urlaub eintragen (Tastenkürzel: U oder 1)"
+            title={t('Urlaub eintragen (Tastenkürzel: U oder 1)', 'Mark vacation (shortcut: U or 1)')}
             className={`h-8 px-2.5 ${selectedType === 'vacation' ? 'bg-blue-600 hover:bg-blue-700 text-white border-transparent' : ''}`}
           >
-            Urlaub <span className="hidden sm:inline text-[11px] opacity-80">(U)</span>
+            {t('Urlaub', 'Vacation')} <span className="hidden sm:inline text-[11px] opacity-80">(U)</span>
           </Button>
           <Button
             size="sm"
             variant={selectedType === 'gleittag' ? 'default' : 'outline'}
             onClick={() => onTypeChange('gleittag')}
             aria-pressed={selectedType === 'gleittag'}
-            title="Gleittag eintragen (Tastenkürzel: G oder 2)"
+            title={t('Gleittag eintragen (Tastenkürzel: G oder 2)', 'Mark flex day (shortcut: G or 2)')}
             className={`h-8 px-2.5 ${selectedType === 'gleittag' ? 'bg-purple-600 hover:bg-purple-700 text-white border-transparent' : ''}`}
           >
-            Gleittag <span className="hidden sm:inline text-[11px] opacity-80">(G)</span>
+            {t('Gleittag', 'Flex day')} <span className="hidden sm:inline text-[11px] opacity-80">(G)</span>
           </Button>
           <Button
             size="sm"
             variant={selectedType === 'special' ? 'default' : 'outline'}
             onClick={() => onTypeChange('special')}
             aria-pressed={selectedType === 'special'}
-            title="Sonderurlaub / Frei / Schichtfrei eintragen (Tastenkürzel: S oder 3)"
+            title={t('Sonderurlaub / Frei / Schichtfrei eintragen (Tastenkürzel: S oder 3)', 'Mark special leave / off-shift (shortcut: S or 3)')}
             className={`h-8 px-2.5 ${selectedType === 'special' ? 'bg-cyan-600 hover:bg-cyan-700 text-white border-transparent' : ''}`}
           >
-            Sonderurlaub <span className="hidden sm:inline text-[11px] opacity-80">(S)</span>
+            {t('Sonderurlaub', 'Special')} <span className="hidden sm:inline text-[11px] opacity-80">(S)</span>
           </Button>
           <Button
             size="sm"
             variant={selectedType === 'note' ? 'default' : 'outline'}
             onClick={() => onTypeChange('note')}
             aria-pressed={selectedType === 'note'}
-            title="Notiz eintragen (Tastenkürzel: N oder 4)"
+            title={t('Notiz eintragen (Tastenkürzel: N oder 4)', 'Add note (shortcut: N or 4)')}
             className={`h-8 px-2.5 ${selectedType === 'note' ? 'bg-slate-500 hover:bg-slate-600 text-white dark:bg-slate-600 dark:hover:bg-slate-500 border-transparent' : ''}`}
           >
-            Notiz <span className="hidden sm:inline text-[11px] opacity-80">(N)</span>
+            {t('Notiz', 'Note')} <span className="hidden sm:inline text-[11px] opacity-80">(N)</span>
           </Button>
         </div>
 
@@ -217,23 +219,23 @@ export function Toolbar({
         {/* Actions */}
         <TooltipProvider delayDuration={0}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="icon" variant="outline" className="h-8 w-8" onClick={onUndo} disabled={!canUndo} aria-label="Rückgängig" title="Letzte Änderung rückgängig machen (Strg+Z)">
+            <Button size="icon" variant="outline" className="h-8 w-8" onClick={onUndo} disabled={!canUndo} aria-label={t('Rückgängig', 'Undo')} title={t('Letzte Änderung rückgängig machen (Strg+Z)', 'Undo last change (Ctrl+Z)')}>
               <Undo2 className="h-4 w-4" />
             </Button>
             <Button size="sm" variant="default" onClick={onOpenSuggestions} className="h-8 gap-1.5 px-2.5">
               <Sparkles className="h-3.5 w-3.5" />
-              Planen
+              {t('Planen', 'Plan')}
             </Button>
             {onOpenRename && (
-              <Button size="sm" variant="outline" onClick={onOpenRename} className="h-8 gap-1.5 px-2.5" title="Eingetragene Urlaube & Zeiträume benennen">
+              <Button size="sm" variant="outline" onClick={onOpenRename} className="h-8 gap-1.5 px-2.5" title={t('Eingetragene Urlaube & Zeiträume benennen', 'Name planned vacations & ranges')}>
                 <Tag className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Benennen</span>
+                <span className="hidden lg:inline">{t('Benennen', 'Label')}</span>
               </Button>
             )}
             {onOpenShare && (
               <Button size="sm" variant="outline" onClick={onOpenShare} className="h-8 gap-1.5 px-2.5">
                 <Share2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Teilen</span>
+                <span className="hidden sm:inline">{t('Teilen', 'Share')}</span>
                 {activeOverlaysCount > 0 && (
                   <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                     {activeOverlaysCount}
@@ -242,34 +244,34 @@ export function Toolbar({
               </Button>
             )}
             {onOpenSubscribe && (
-              <Button size="sm" variant="outline" onClick={onOpenSubscribe} className="h-8 gap-1.5 px-2.5" title="Mit Google Kalender, Apple oder Outlook verbinden">
+              <Button size="sm" variant="outline" onClick={onOpenSubscribe} className="h-8 gap-1.5 px-2.5" title={t('Mit Google Kalender, Apple oder Outlook verbinden', 'Connect with Google Calendar, Apple, or Outlook')}>
                 <CalendarDays className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Kalender-Abo</span>
+                <span className="hidden lg:inline">{t('Kalender-Abo', 'Calendar Feed')}</span>
               </Button>
             )}
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Weitere Aktionen">
+                <Button size="icon" variant="outline" className="h-8 w-8" aria-label={t('Weitere Aktionen', 'More actions')}>
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-72">
                 <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
-                  Weitergeben & Kopieren
+                  {t('Weitergeben & Kopieren', 'Share & Copy')}
                 </div>
                 <DropdownMenuItem onClick={onOpenClipboardExport}>
                   <Clipboard className="h-4 w-4 text-primary" />
                   <div className="flex flex-col">
-                    <span>Text kopieren / Vorlagen…</span>
-                    <span className="text-[11px] text-muted-foreground">Mit Vorschau & Filter (E-Mail, Chat, Tabelle)</span>
+                    <span>{t('Text kopieren / Vorlagen…', 'Copy text / Templates…')}</span>
+                    <span className="text-[11px] text-muted-foreground">{t('Mit Vorschau & Filter (E-Mail, Chat, Tabelle)', 'With preview & filters (email, chat, table)')}</span>
                   </div>
                 </DropdownMenuItem>
                 {onOpenShare && (
                   <DropdownMenuItem onClick={onOpenShare}>
                     <Share2 className="h-4 w-4 text-primary" />
                     <div className="flex flex-col">
-                      <span>Urlaub teilen & einblenden…</span>
-                      <span className="text-[11px] text-muted-foreground">Link für Partner, Team oder Mitbearbeitung</span>
+                      <span>{t('Urlaub teilen & einblenden…', 'Share & overlay plans…')}</span>
+                      <span className="text-[11px] text-muted-foreground">{t('Link für Partner, Team oder Mitbearbeitung', 'Link for partner, team, or live co-editing')}</span>
                     </div>
                   </DropdownMenuItem>
                 )}
@@ -277,8 +279,8 @@ export function Toolbar({
                   <DropdownMenuItem onClick={onOpenSubscribe}>
                     <CalendarDays className="h-4 w-4 text-primary" />
                     <div className="flex flex-col">
-                      <span>Kalender abonnieren…</span>
-                      <span className="text-[11px] text-muted-foreground">Google Kalender, Apple & Outlook</span>
+                      <span>{t('Kalender abonnieren…', 'Subscribe to calendar…')}</span>
+                      <span className="text-[11px] text-muted-foreground">{t('Google Kalender, Apple & Outlook', 'Google Calendar, Apple & Outlook')}</span>
                     </div>
                   </DropdownMenuItem>
                 )}
@@ -286,66 +288,66 @@ export function Toolbar({
                   <DropdownMenuItem onClick={onOpenScorecard}>
                     <Trophy className="h-4 w-4 text-amber-500" />
                     <div className="flex flex-col">
-                      <span>Urlaubs-Score teilen (Story-Bild)…</span>
-                      <span className="text-[11px] text-muted-foreground">X Tage Urlaub → Y Tage frei als Grafik</span>
+                      <span>{t('Urlaubs-Score teilen (Story-Bild)…', 'Share Vacation Score (image)…')}</span>
+                      <span className="text-[11px] text-muted-foreground">{t('X Tage Urlaub → Y Tage frei als Grafik', 'X days leave → Y days off summary card')}</span>
                     </div>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onClick={onPrintCalendar ?? handlePrint}>
                   <Printer className="h-4 w-4" />
                   <div className="flex flex-col">
-                    <span>Jahreskalender drucken / PDF (A4)</span>
-                    <span className="text-[11px] text-muted-foreground">Alle 12 Monate + Urlaubsblöcke auf 1 Seite</span>
+                    <span>{t('Jahreskalender drucken / PDF (A4)', 'Print year calendar / PDF (A4)')}</span>
+                    <span className="text-[11px] text-muted-foreground">{t('Alle 12 Monate + Urlaubsblöcke auf 1 Seite', 'All 12 months + leave blocks on 1 page')}</span>
                   </div>
                 </DropdownMenuItem>
                 {onPrintRequestSheet && (
                   <DropdownMenuItem onClick={onPrintRequestSheet}>
                     <FileText className="h-4 w-4 text-primary" />
                     <div className="flex flex-col">
-                      <span>Urlaubsantrag für Vorgesetzte (A4)…</span>
-                      <span className="text-[11px] text-muted-foreground">Formblatt mit KW, Netto-Tagen &amp; Unterschrift</span>
+                      <span>{t('Urlaubsantrag für Vorgesetzte (A4)…', 'Leave request form (A4)…')}</span>
+                      <span className="text-[11px] text-muted-foreground">{t('Formblatt mit KW, Netto-Tagen & Unterschrift', 'Form with week numbers, net days & signature')}</span>
                     </div>
                   </DropdownMenuItem>
                 )}
 
                 <DropdownMenuSeparator />
                 <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                  Datei-Export ({year})
+                  {t(`Datei-Export (${year})`, `File export (${year})`)}
                 </div>
                 <DropdownMenuItem onClick={handleExportCSV}>
                   <Download className="h-4 w-4" />
-                  <span>CSV-Tabelle (Excel)</span>
+                  <span>{t('CSV-Tabelle (Excel)', 'CSV spreadsheet (Excel)')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleExportICS}>
                   <CalendarDays className="h-4 w-4" />
-                  <span>ICS-Kalenderdatei (.ics)</span>
+                  <span>{t('ICS-Kalenderdatei (.ics)', 'ICS calendar file (.ics)')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleExportJSON}>
                   <FileJson className="h-4 w-4" />
-                  <span>Komplett-Backup (.json)</span>
+                  <span>{t('Komplett-Backup (.json)', 'Full backup (.json)')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleExportConfig}>
                   <Settings2 className="h-4 w-4" />
-                  <span>Einstellungen exportieren</span>
+                  <span>{t('Einstellungen exportieren', 'Export settings')}</span>
                 </DropdownMenuItem>
 
                 <DropdownMenuSeparator />
                 <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                  Datei-Import
+                  {t('Datei-Import', 'File import')}
                 </div>
                 <DropdownMenuItem onClick={handleImportClick}>
                   <Upload className="h-4 w-4" />
-                  <span>Planung importieren (.json)</span>
+                  <span>{t('Planung importieren (.json)', 'Import plan (.json)')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleConfigImportClick}>
                   <Settings2 className="h-4 w-4" />
-                  <span>Einstellungen importieren (.json)</span>
+                  <span>{t('Einstellungen importieren (.json)', 'Import settings (.json)')}</span>
                 </DropdownMenuItem>
 
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleReset} className="text-red-500 focus:text-red-600">
                   <Trash2 className="h-4 w-4" />
-                  <span>Planung zurücksetzen</span>
+                  <span>{t('Planung zurücksetzen', 'Reset plan')}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -358,19 +360,19 @@ export function Toolbar({
         <div className="grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-4 md:ml-auto md:flex md:flex-wrap md:items-center md:gap-2.5">
           <label className="flex min-h-9 md:min-h-0 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5">
             <Switch checked={showHeatmap} onCheckedChange={onToggleHeatmap} />
-            <span className="min-w-0 truncate text-muted-foreground">Heatmap</span>
+            <span className="min-w-0 truncate text-muted-foreground">{t('Heatmap', 'Heatmap')}</span>
           </label>
           <label className="flex min-h-9 md:min-h-0 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5">
             <Switch checked={showPublicHolidays} onCheckedChange={onTogglePublicHolidays} />
-            <span className="min-w-0 truncate text-muted-foreground">Feiertage</span>
+            <span className="min-w-0 truncate text-muted-foreground">{t('Feiertage', 'Holidays')}</span>
           </label>
           <label className="flex min-h-9 md:min-h-0 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5">
             <Switch checked={showSchoolHolidays} onCheckedChange={onToggleSchoolHolidays} />
-            <span className="min-w-0 truncate text-muted-foreground">Schulferien</span>
+            <span className="min-w-0 truncate text-muted-foreground">{t('Schulferien', 'School breaks')}</span>
           </label>
           <label className="flex min-h-9 md:min-h-0 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5">
             <Switch checked={showBridgeDays} onCheckedChange={onToggleBridgeDays} />
-            <span className="min-w-0 truncate text-muted-foreground">Brückentage</span>
+            <span className="min-w-0 truncate text-muted-foreground">{t('Brückentage', 'Bridge days')}</span>
           </label>
         </div>
       </div>
@@ -378,7 +380,7 @@ export function Toolbar({
       {/* Prominent Stats & Vacation Budget Progress Bar */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 pt-2 text-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="font-medium text-foreground">Urlaubsbudget:</span>
+          <span className="font-medium text-foreground">{t('Urlaubsbudget:', 'Vacation budget:')}</span>
           <div className="flex items-center gap-2">
             <div
               className="h-2.5 w-24 sm:w-36 overflow-hidden rounded-full bg-muted border border-border/60"
@@ -386,7 +388,7 @@ export function Toolbar({
               aria-valuenow={Math.round(vacationDaysUsed)}
               aria-valuemin={0}
               aria-valuemax={Math.max(1, Math.round(vacationDaysTotal))}
-              aria-label="Verplantes Urlaubsbudget"
+              aria-label={t('Verplantes Urlaubsbudget', 'Planned vacation budget')}
             >
               <div
                 className={`h-full transition-all ${
@@ -409,7 +411,7 @@ export function Toolbar({
               variant={remaining < 0 ? 'destructive' : 'default'}
               className="px-1.5 py-0 text-[11px] bg-blue-600 hover:bg-blue-600 text-white"
             >
-              {formatDays(vacationDaysUsed)} / {formatDays(vacationDaysTotal)} verplant
+              {formatDays(vacationDaysUsed, language)} / {formatDays(vacationDaysTotal, language)} {t('verplant', 'planned')}
             </Badge>
             <Badge
               variant={remaining < 0 ? 'destructive' : 'secondary'}
@@ -419,7 +421,7 @@ export function Toolbar({
                   : ''
               }`}
             >
-              {remaining >= 0 ? `${formatDays(remaining)} noch frei` : `${formatDays(Math.abs(remaining))} über Budget`}
+              {remaining >= 0 ? `${formatDays(remaining, language)} ${t('noch frei', 'left')}` : `${formatDays(Math.abs(remaining), language)} ${t('über Budget', 'over budget')}`}
             </Badge>
           </div>
           {workDaysLabel && (
@@ -429,13 +431,13 @@ export function Toolbar({
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-muted-foreground">{flex.unit === 'hours' ? 'Gleitstunden:' : 'Gleittage:'}</span>
+          <span className="text-muted-foreground">{flex.unit === 'hours' ? t('Gleitstunden:', 'Flex hours:') : t('Gleittage:', 'Flex days:')}</span>
           <Badge variant={flex.total !== undefined && flex.used > flex.total ? 'destructive' : 'secondary'} className="px-1.5 py-0 text-[11px]">
-            {formatDays(flex.used)}{flex.total !== undefined && `/${formatDays(flex.total)}`}{flex.unit === 'hours' && ' h'}
+            {formatDays(flex.used, language)}{flex.total !== undefined && `/${formatDays(flex.total, language)}`}{flex.unit === 'hours' && ' h'}
           </Badge>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-muted-foreground">Verbleibende Arbeitstage:</span>
+          <span className="text-muted-foreground">{t('Verbleibende Arbeitstage:', 'Remaining workdays:')}</span>
           <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">{remainingWorkDays}</Badge>
         </div>
 
@@ -450,7 +452,7 @@ export function Toolbar({
             {sp.isLive && (
               <span
                 className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"
-                title="Echtzeit-Synchronisierung aktiv"
+                title={t('Echtzeit-Synchronisierung aktiv', 'Live sync active')}
                 aria-hidden="true"
               />
             )}
@@ -460,9 +462,9 @@ export function Toolbar({
               className="px-1.5 py-0 text-[11px]"
               style={{ borderColor: `${sp.color}66` }}
             >
-              {formatDays(sp.used)}/{formatDays(sp.total)}
+              {formatDays(sp.used, language)}/{formatDays(sp.total, language)}
             </Badge>
-            <span className="text-muted-foreground">({formatDays(sp.remaining)} übrig)</span>
+            <span className="text-muted-foreground">({formatDays(sp.remaining, language)} {t('übrig', 'left')})</span>
             {sp.workDaysLabel && (
               <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
                 {sp.workDaysLabel}

@@ -5,6 +5,7 @@ import { signIn, signOut } from 'next-auth/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { KeyRound, LogOut, Trash2, Eye, EyeOff, Link2, Unlink, CheckCircle2, Fingerprint, ShieldCheck, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useLanguage } from '@/components/i18n/language-provider'
 import type { PasskeyInfo } from '@/types'
 
 function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
@@ -46,6 +47,7 @@ export function AccountPanel({
   githubOAuthEnabled?: boolean
 }) {
   const queryClient = useQueryClient()
+  const { language, t } = useLanguage()
   const [login, setLogin] = useState(username ?? '')
   const [email, setEmail] = useState(initialEmail ?? '')
   const [password, setPassword] = useState('')
@@ -77,11 +79,12 @@ export function AccountPanel({
       const params = new URLSearchParams(window.location.search)
       const linked = params.get('linked')
       if (linked === 'google' || linked === 'github') {
-        setSuccessMsg(`Dein Konto wurde erfolgreich mit ${linked === 'google' ? 'Google' : 'GitHub'} verknüpft.`)
+        const provider = linked === 'google' ? 'Google' : 'GitHub'
+        setSuccessMsg(t(`Dein Konto wurde erfolgreich mit ${provider} verknüpft.`, `Your account has been linked with ${provider}.`))
         void queryClient.invalidateQueries({ queryKey: ['profile'] })
       }
     }
-  }, [queryClient])
+  }, [queryClient, t])
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
@@ -99,20 +102,20 @@ export function AccountPanel({
       if (data.recoveryKey) {
         setRecoveryKey(data.recoveryKey)
       } else {
-        setSuccessMsg('Benutzername und E-Mail-Adresse wurden gespeichert.')
+        setSuccessMsg(t('Benutzername und E-Mail-Adresse wurden gespeichert.', 'Username and email address saved.'))
         await queryClient.invalidateQueries({ queryKey: ['profile'] })
       }
       setPassword('')
       setCurrentPassword('')
     } catch (error) {
-      setMessage(error instanceof Error ? errMsg(error) : 'Verbindung fehlgeschlagen.')
+      setMessage(error instanceof Error ? errMsg(error) : t('Verbindung fehlgeschlagen.', 'Connection failed.'))
     } finally {
       setBusy(false)
     }
   }
 
   function errMsg(err: Error) {
-    return err.message || 'Ein Fehler ist aufgetreten.'
+    return err.message || t('Ein Fehler ist aufgetreten.', 'An error occurred.')
   }
 
   async function linkProvider(provider: 'google' | 'github') {
@@ -123,18 +126,18 @@ export function AccountPanel({
       const res = await fetch('/api/account/oauth', { method: 'POST' })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Verknüpfung konnte nicht gestartet werden.')
+        throw new Error(data.error || t('Verknüpfung konnte nicht gestartet werden.', 'Could not start account linking.'))
       }
       await signIn(provider, { callbackUrl: `/settings?linked=${provider}` })
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Verknüpfung fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : t('Verknüpfung fehlgeschlagen.', 'Linking failed.'))
       setBusy(false)
     }
   }
 
   async function unlinkProvider(provider: 'google' | 'github') {
     const label = provider === 'google' ? 'Google' : 'GitHub'
-    if (!confirm(`Verknüpfung mit ${label} wirklich aufheben?`)) return
+    if (!confirm(t(`Verknüpfung mit ${label} wirklich aufheben?`, `Really unlink ${label}?`))) return
     setBusy(true)
     setMessage('')
     setSuccessMsg('')
@@ -145,11 +148,11 @@ export function AccountPanel({
         body: JSON.stringify({ provider }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Trennen fehlgeschlagen.')
-      setSuccessMsg(`Verknüpfung mit ${label} wurde getrennt.`)
+      if (!res.ok) throw new Error(data.error || t('Trennen fehlgeschlagen.', 'Unlinking failed.'))
+      setSuccessMsg(t(`Verknüpfung mit ${label} wurde getrennt.`, `${label} unlinked.`))
       await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Trennen fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : t('Trennen fehlgeschlagen.', 'Unlinking failed.'))
     } finally {
       setBusy(false)
     }
@@ -159,16 +162,16 @@ export function AccountPanel({
     setBusy(true)
     try {
       const response = await fetch('/api/account/sessions', { method: 'DELETE' })
-      if (!response.ok) throw new Error('Abmeldung fehlgeschlagen.')
+      if (!response.ok) throw new Error(t('Abmeldung fehlgeschlagen.', 'Sign out failed.'))
       await signOut({ callbackUrl: '/login' })
     } catch {
-      setMessage('Abmeldung fehlgeschlagen. Bitte erneut versuchen.')
+      setMessage(t('Abmeldung fehlgeschlagen. Bitte erneut versuchen.', 'Sign out failed. Please try again.'))
       setBusy(false)
     }
   }
 
   async function deleteAccount() {
-    if (!confirm('Konto und alle gespeicherten Planungen dauerhaft löschen? Diese Aktion kann nicht rückgängig gemacht werden.')) return
+    if (!confirm(t('Konto und alle gespeicherten Planungen dauerhaft löschen? Diese Aktion kann nicht rückgängig gemacht werden.', 'Permanently delete your account and all saved plans? This action cannot be undone.'))) return
     setBusy(true)
     try {
       const response = await fetch('/api/account', {
@@ -180,14 +183,14 @@ export function AccountPanel({
       if (!response.ok) throw new Error(data.error)
       await signOut({ callbackUrl: '/' })
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Löschung fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : t('Löschung fehlgeschlagen.', 'Deletion failed.'))
       setBusy(false)
     }
   }
 
   async function registerNewPasskey() {
     if (typeof window === 'undefined' || !window.PublicKeyCredential) {
-      setMessage('Dein Browser unterstützt keine Passkeys (WebAuthn).')
+      setMessage(t('Dein Browser unterstützt keine Passkeys (WebAuthn).', 'Your browser does not support passkeys (WebAuthn).'))
       return
     }
     setBusy(true)
@@ -200,7 +203,7 @@ export function AccountPanel({
         body: JSON.stringify({ action: 'register_options' }),
       })
       const optData = await optRes.json()
-      if (!optRes.ok) throw new Error(optData.error || 'Passkey-Optionen konnten nicht geladen werden.')
+      if (!optRes.ok) throw new Error(optData.error || t('Passkey-Optionen konnten nicht geladen werden.', 'Could not load passkey options.'))
 
       const createOptions: PublicKeyCredentialCreationOptions = {
         challenge: base64UrlToUint8Array(optData.challenge),
@@ -228,12 +231,12 @@ export function AccountPanel({
       const cred = (await navigator.credentials.create({
         publicKey: createOptions,
       })) as PublicKeyCredential | null
-      if (!cred) throw new Error('Kein Passkey erstellt.')
+      if (!cred) throw new Error(t('Kein Passkey erstellt.', 'No passkey created.'))
 
       const attResp = cred.response as AuthenticatorAttestationResponse
       const spkiBuffer = typeof attResp.getPublicKey === 'function' ? attResp.getPublicKey() : null
       if (!spkiBuffer) {
-        throw new Error('Dein Browser unterstützt getPublicKey() für WebAuthn nicht. Bitte nutze einen aktuellen Browser.')
+        throw new Error(t('Dein Browser unterstützt getPublicKey() für WebAuthn nicht. Bitte nutze einen aktuellen Browser.', 'Your browser does not support getPublicKey() for WebAuthn. Please use a modern browser.'))
       }
       const alg = typeof attResp.getPublicKeyAlgorithm === 'function' ? attResp.getPublicKeyAlgorithm() : -7
       const transports = typeof attResp.getTransports === 'function' ? attResp.getTransports() : []
@@ -254,16 +257,16 @@ export function AccountPanel({
         }),
       })
       const verifyData = await verifyRes.json()
-      if (!verifyRes.ok) throw new Error(verifyData.error || 'Passkey konnte nicht gespeichert werden.')
+      if (!verifyRes.ok) throw new Error(verifyData.error || t('Passkey konnte nicht gespeichert werden.', 'Could not save passkey.'))
 
       setPasskeyName('')
-      setSuccessMsg('Passkey erfolgreich hinterlegt! Du kannst dich ab sofort per FaceID / TouchID / Gerät anmelden.')
+      setSuccessMsg(t('Passkey erfolgreich hinterlegt! Du kannst dich ab sofort per FaceID / TouchID / Gerät anmelden.', 'Passkey registered! You can now sign in using FaceID / TouchID / device.'))
       await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
-        setMessage('Passkey-Erstellung wurde abgebrochen.')
+        setMessage(t('Passkey-Erstellung wurde abgebrochen.', 'Passkey creation was cancelled.'))
       } else {
-        setMessage(error instanceof Error ? error.message : 'Passkey-Erstellung fehlgeschlagen.')
+        setMessage(error instanceof Error ? error.message : t('Passkey-Erstellung fehlgeschlagen.', 'Passkey creation failed.'))
       }
     } finally {
       setBusy(false)
@@ -271,7 +274,7 @@ export function AccountPanel({
   }
 
   async function removePasskey(id: string, name: string) {
-    if (!confirm(`Passkey „${name}“ wirklich entfernen?`)) return
+    if (!confirm(t(`Passkey „${name}“ wirklich entfernen?`, `Really remove passkey "${name}"?`))) return
     setBusy(true)
     setMessage('')
     setSuccessMsg('')
@@ -282,11 +285,11 @@ export function AccountPanel({
         body: JSON.stringify({ id }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Löschen fehlgeschlagen.')
-      setSuccessMsg(`Passkey „${name}“ wurde entfernt.`)
+      if (!res.ok) throw new Error(data.error || t('Löschen fehlgeschlagen.', 'Deletion failed.'))
+      setSuccessMsg(t(`Passkey „${name}“ wurde entfernt.`, `Passkey "${name}" removed.`))
       await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Löschen fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : t('Löschen fehlgeschlagen.', 'Deletion failed.'))
     } finally {
       setBusy(false)
     }
@@ -303,12 +306,12 @@ export function AccountPanel({
         body: JSON.stringify({ action: 'setup' }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '2FA-Einrichtung fehlgeschlagen.')
+      if (!res.ok) throw new Error(data.error || t('2FA-Einrichtung fehlgeschlagen.', '2FA setup failed.'))
       setTotpSetupSecret(data.secret)
       setTotpOtpauthUri(data.otpauthUri)
       setTotpCodeInput('')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '2FA-Einrichtung fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : t('2FA-Einrichtung fehlgeschlagen.', '2FA setup failed.'))
     } finally {
       setBusy(false)
     }
@@ -325,14 +328,14 @@ export function AccountPanel({
         body: JSON.stringify({ action: 'enable', code: totpCodeInput.trim() }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Code ungültig.')
+      if (!res.ok) throw new Error(data.error || t('Code ungültig.', 'Invalid code.'))
       setTotpSetupSecret('')
       setTotpOtpauthUri('')
       setTotpCodeInput('')
-      setSuccessMsg('Zwei-Faktor-Authentifizierung (2FA) ist jetzt aktiv.')
+      setSuccessMsg(t('Zwei-Faktor-Authentifizierung (2FA) ist jetzt aktiv.', 'Two-factor authentication (2FA) is now active.'))
       await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '2FA konnte nicht aktiviert werden.')
+      setMessage(error instanceof Error ? error.message : t('2FA konnte nicht aktiviert werden.', 'Could not enable 2FA.'))
     } finally {
       setBusy(false)
     }
@@ -353,12 +356,12 @@ export function AccountPanel({
         }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '2FA konnte nicht deaktiviert werden.')
+      if (!res.ok) throw new Error(data.error || t('2FA konnte nicht deaktiviert werden.', 'Could not disable 2FA.'))
       setTotpDisableCode('')
-      setSuccessMsg('Zwei-Faktor-Authentifizierung (2FA) wurde deaktiviert.')
+      setSuccessMsg(t('Zwei-Faktor-Authentifizierung (2FA) wurde deaktiviert.', 'Two-factor authentication (2FA) disabled.'))
       await queryClient.invalidateQueries({ queryKey: ['profile'] })
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Deaktivieren fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : t('Deaktivieren fehlgeschlagen.', 'Failed to disable.'))
     } finally {
       setBusy(false)
     }
@@ -368,12 +371,18 @@ export function AccountPanel({
     <section className="space-y-5 rounded-xl border bg-card p-4 sm:p-6">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <KeyRound className="h-5 w-5" /> Mein Konto &amp; Anmeldearten
+          <KeyRound className="h-5 w-5" /> {t('Mein Konto & Anmeldearten', 'My Account & Sign-In Methods')}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {hasLocalAccount
-            ? `Angemeldet als ${username || initialEmail || 'Nutzer'}. Du kannst dich mit Benutzername, E-Mail-Adresse oder verknüpften Anbietern anmelden.`
-            : 'Du bist über einen Social-Login angemeldet. Du kannst hier zusätzlich einen Benutzernamen und ein Passwort einrichten.'}
+            ? t(
+                `Angemeldet als ${username || initialEmail || 'Nutzer'}. Du kannst dich mit Benutzername, E-Mail-Adresse oder verknüpften Anbietern anmelden.`,
+                `Signed in as ${username || initialEmail || 'user'}. You can sign in using your username, email address, or linked providers.`,
+              )
+            : t(
+                'Du bist über einen Social-Login angemeldet. Du kannst hier zusätzlich einen Benutzernamen und ein Passwort einrichten.',
+                'You are signed in with a social provider. You can also set a username and password here.',
+              )}
         </p>
       </div>
 
@@ -395,10 +404,13 @@ export function AccountPanel({
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Link2 className="h-4 w-4 text-primary" />
-            Verknüpfte Konten (Google &amp; GitHub)
+            {t('Verknüpfte Konten (Google & GitHub)', 'Linked Accounts (Google & GitHub)')}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Verknüpfe dein Konto mit Google oder GitHub für den 1-Klick-Login. Wenn deine hinterlegte E-Mail-Adresse mit deiner Google-E-Mail übereinstimmt, werden beide auch automatisch beim Login verknüpft.
+            {t(
+              'Verknüpfe dein Konto mit Google oder GitHub für den 1-Klick-Login. Wenn deine hinterlegte E-Mail-Adresse mit deiner Google-E-Mail übereinstimmt, werden beide auch automatisch beim Login verknüpft.',
+              'Link your account with Google or GitHub for 1-click sign-in. If your stored email matches your Google email, both are linked automatically on sign-in.',
+            )}
           </p>
         </div>
 
@@ -415,7 +427,7 @@ export function AccountPanel({
               <div>
                 <div className="text-xs font-semibold">Google</div>
                 <div className={`text-[11px] ${googleLinked ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-muted-foreground'}`}>
-                  {googleLinked ? 'Verknüpft' : googleOAuthEnabled ? 'Nicht verknüpft' : 'Vom Admin nicht aktiviert'}
+                  {googleLinked ? t('Verknüpft', 'Linked') : googleOAuthEnabled ? t('Nicht verknüpft', 'Not linked') : t('Vom Admin nicht aktiviert', 'Disabled by admin')}
                 </div>
               </div>
             </div>
@@ -427,9 +439,9 @@ export function AccountPanel({
                 disabled={busy || (!hasLocalAccount && !githubLinked)}
                 onClick={() => void unlinkProvider('google')}
                 className="h-8 text-xs text-destructive hover:text-destructive"
-                title={!hasLocalAccount && !githubLinked ? 'Richte erst ein Passwort ein, bevor du Google trennst' : 'Google-Verknüpfung trennen'}
+                title={!hasLocalAccount && !githubLinked ? t('Richte erst ein Passwort ein, bevor du Google trennst', 'Set a password before unlinking Google') : t('Google-Verknüpfung trennen', 'Unlink Google')}
               >
-                <Unlink className="h-3.5 w-3.5 mr-1" /> Trennen
+                <Unlink className="h-3.5 w-3.5 mr-1" /> {t('Trennen', 'Unlink')}
               </Button>
             ) : (
               <Button
@@ -440,7 +452,7 @@ export function AccountPanel({
                 onClick={() => void linkProvider('google')}
                 className="h-8 text-xs"
               >
-                <Link2 className="h-3.5 w-3.5 mr-1" /> Verknüpfen
+                <Link2 className="h-3.5 w-3.5 mr-1" /> {t('Verknüpfen', 'Link')}
               </Button>
             )}
           </div>
@@ -454,7 +466,7 @@ export function AccountPanel({
               <div>
                 <div className="text-xs font-semibold">GitHub</div>
                 <div className={`text-[11px] ${githubLinked ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-muted-foreground'}`}>
-                  {githubLinked ? 'Verknüpft' : githubOAuthEnabled ? 'Nicht verknüpft' : 'Vom Admin nicht aktiviert'}
+                  {githubLinked ? t('Verknüpft', 'Linked') : githubOAuthEnabled ? t('Nicht verknüpft', 'Not linked') : t('Vom Admin nicht aktiviert', 'Disabled by admin')}
                 </div>
               </div>
             </div>
@@ -466,9 +478,9 @@ export function AccountPanel({
                 disabled={busy || (!hasLocalAccount && !googleLinked)}
                 onClick={() => void unlinkProvider('github')}
                 className="h-8 text-xs text-destructive hover:text-destructive"
-                title={!hasLocalAccount && !googleLinked ? 'Richte erst ein Passwort ein, bevor du GitHub trennst' : 'GitHub-Verknüpfung trennen'}
+                title={!hasLocalAccount && !googleLinked ? t('Richte erst ein Passwort ein, bevor du GitHub trennst', 'Set a password before unlinking GitHub') : t('GitHub-Verknüpfung trennen', 'Unlink GitHub')}
               >
-                <Unlink className="h-3.5 w-3.5 mr-1" /> Trennen
+                <Unlink className="h-3.5 w-3.5 mr-1" /> {t('Trennen', 'Unlink')}
               </Button>
             ) : (
               <Button
@@ -479,7 +491,7 @@ export function AccountPanel({
                 onClick={() => void linkProvider('github')}
                 className="h-8 text-xs"
               >
-                <Link2 className="h-3.5 w-3.5 mr-1" /> Verknüpfen
+                <Link2 className="h-3.5 w-3.5 mr-1" /> {t('Verknüpfen', 'Link')}
               </Button>
             )}
           </div>
@@ -491,10 +503,13 @@ export function AccountPanel({
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Fingerprint className="h-4 w-4 text-primary" />
-            Passkeys &amp; Zwei-Faktor-Authentifizierung (2FA)
+            {t('Passkeys & Zwei-Faktor-Authentifizierung (2FA)', 'Passkeys & Two-Factor Authentication (2FA)')}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Melde dich per Fingerabdruck, Gesichtserkennung (FaceID / TouchID / Windows Hello) oder Sicherheitsschlüssel ohne Passwort an – oder schütze deinen Passwort-Login zusätzlich mit einer Authenticator-App.
+            {t(
+              'Melde dich per Fingerabdruck, Gesichtserkennung (FaceID / TouchID / Windows Hello) oder Sicherheitsschlüssel ohne Passwort an – oder schütze deinen Passwort-Login zusätzlich mit einer Authenticator-App.',
+              'Sign in passwordlessly with fingerprint, FaceID / TouchID / Windows Hello, or security key — or protect your password login with an authenticator app.',
+            )}
           </p>
         </div>
 
@@ -502,11 +517,11 @@ export function AccountPanel({
         <div className="space-y-2.5 rounded-lg border bg-background p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-semibold">Passkeys (Passwortloser Login)</div>
+              <div className="text-xs font-semibold">{t('Passkeys (Passwortloser Login)', 'Passkeys (Passwordless sign-in)')}</div>
               <div className="text-[11px] text-muted-foreground">
                 {initialPasskeys.length === 0
-                  ? 'Noch kein Passkey hinterlegt'
-                  : `${initialPasskeys.length} Passkey(s) aktiv`}
+                  ? t('Noch kein Passkey hinterlegt', 'No passkey registered yet')
+                  : t(`${initialPasskeys.length} Passkey(s) aktiv`, `${initialPasskeys.length} passkey(s) active`)}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -515,7 +530,7 @@ export function AccountPanel({
                 maxLength={60}
                 value={passkeyName}
                 onChange={e => setPasskeyName(e.target.value)}
-                placeholder="Gerätename (z.B. iPhone, MacBook)"
+                placeholder={t('Gerätename (z.B. iPhone, MacBook)', 'Device name (e.g. iPhone, MacBook)')}
                 className="h-8 rounded-md border bg-background px-2.5 text-xs"
               />
               <Button
@@ -527,7 +542,7 @@ export function AccountPanel({
                 className="h-8 text-xs gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Passkey hinzufügen
+                {t('Passkey hinzufügen', 'Add passkey')}
               </Button>
             </div>
           </div>
@@ -539,7 +554,7 @@ export function AccountPanel({
                   <div>
                     <span className="font-medium text-foreground">{pk.name}</span>
                     <span className="ml-2 text-[11px] text-muted-foreground">
-                      Hinzugefügt am {new Date(pk.createdAt).toLocaleDateString('de-DE')}
+                      {t('Hinzugefügt am', 'Added on')} {new Date(pk.createdAt).toLocaleDateString(language === 'en' ? 'en-US' : 'de-DE')}
                     </span>
                   </div>
                   <Button
@@ -551,7 +566,7 @@ export function AccountPanel({
                     className="h-7 px-2 text-xs text-destructive hover:text-destructive"
                   >
                     <Trash2 className="h-3.5 w-3.5 mr-1" />
-                    Entfernen
+                    {t('Entfernen', 'Remove')}
                   </Button>
                 </div>
               ))}
@@ -565,12 +580,12 @@ export function AccountPanel({
             <div>
               <div className="text-xs font-semibold flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Authenticator-App (TOTP 2FA)
+                {t('Authenticator-App (TOTP 2FA)', 'Authenticator App (TOTP 2FA)')}
               </div>
               <div className={`text-[11px] ${initialTotpEnabled ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-muted-foreground'}`}>
                 {initialTotpEnabled
-                  ? 'Aktiviert (6-stelliger Code beim Passwort-Login erforderlich)'
-                  : 'Optional – schützt die Anmeldung mit Benutzername & Passwort'}
+                  ? t('Aktiviert (6-stelliger Code beim Passwort-Login erforderlich)', 'Enabled (6-digit code required on password login)')
+                  : t('Optional – schützt die Anmeldung mit Benutzername & Passwort', 'Optional – protects username & password sign-in')}
               </div>
             </div>
             {!initialTotpEnabled && !totpSetupSecret && (
@@ -582,7 +597,7 @@ export function AccountPanel({
                 onClick={() => void startTotpSetup()}
                 className="h-8 text-xs"
               >
-                2FA einrichten
+                {t('2FA einrichten', 'Set up 2FA')}
               </Button>
             )}
           </div>
@@ -590,7 +605,10 @@ export function AccountPanel({
           {totpSetupSecret && !initialTotpEnabled && (
             <div className="space-y-2.5 border-t pt-2.5 text-xs">
               <p className="text-muted-foreground">
-                1. Öffne deine Authenticator-App (z.B. Google Authenticator, Apple Passwörter, Bitwarden, Ente Auth, Aegis) und füge diesen Setup-Schlüssel hinzu:
+                {t(
+                  '1. Öffne deine Authenticator-App (z.B. Google Authenticator, Apple Passwörter, Bitwarden, Ente Auth, Aegis) und füge diesen Setup-Schlüssel hinzu:',
+                  '1. Open your authenticator app (e.g. Google Authenticator, Apple Passwords, Bitwarden, Ente Auth, Aegis) and add this setup key:',
+                )}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <code className="rounded border bg-muted px-2.5 py-1.5 font-mono text-xs select-all">
@@ -601,7 +619,7 @@ export function AccountPanel({
                     href={totpOtpauthUri}
                     className="text-primary underline font-medium text-xs"
                   >
-                    In Authenticator-App öffnen
+                    {t('In Authenticator-App öffnen', 'Open in authenticator app')}
                   </a>
                 )}
               </div>
@@ -610,7 +628,7 @@ export function AccountPanel({
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
-                  placeholder="6-stelliger Code"
+                  placeholder={t('6-stelliger Code', '6-digit code')}
                   value={totpCodeInput}
                   onChange={e => setTotpCodeInput(e.target.value)}
                   className="h-8 w-40 rounded-md border bg-background px-2.5 font-mono text-xs"
@@ -622,7 +640,7 @@ export function AccountPanel({
                   onClick={() => void confirmTotpEnable()}
                   className="h-8 text-xs"
                 >
-                  Code prüfen &amp; 2FA aktivieren
+                  {t('Code prüfen & 2FA aktivieren', 'Verify code & enable 2FA')}
                 </Button>
                 <Button
                   type="button"
@@ -635,7 +653,7 @@ export function AccountPanel({
                   }}
                   className="h-8 text-xs"
                 >
-                  Abbrechen
+                  {t('Abbrechen', 'Cancel')}
                 </Button>
               </div>
             </div>
@@ -647,7 +665,7 @@ export function AccountPanel({
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
-                placeholder="Aktueller 6-stelliger 2FA-Code"
+                placeholder={t('Aktueller 6-stelliger 2FA-Code', 'Current 6-digit 2FA code')}
                 value={totpDisableCode}
                 onChange={e => setTotpDisableCode(e.target.value)}
                 className="h-8 w-48 rounded-md border bg-background px-2.5 font-mono text-xs"
@@ -660,7 +678,7 @@ export function AccountPanel({
                 onClick={() => void disableTotp()}
                 className="h-8 text-xs text-destructive hover:text-destructive"
               >
-                2FA deaktivieren
+                {t('2FA deaktivieren', 'Disable 2FA')}
               </Button>
             </div>
           )}
@@ -670,21 +688,24 @@ export function AccountPanel({
       {recoveryKey ? (
         <div className="space-y-3">
           <p className="text-sm">
-            Speichere deinen neuen Wiederherstellungsschlüssel im Passwortmanager. Der bisherige Schlüssel und alle bisherigen Sitzungen sind jetzt ungültig.
+            {t(
+              'Speichere deinen neuen Wiederherstellungsschlüssel im Passwortmanager. Der bisherige Schlüssel und alle bisherigen Sitzungen sind jetzt ungültig.',
+              'Save your new recovery key in your password manager. Your previous key and all existing sessions are now invalid.',
+            )}
           </p>
           <textarea
-            aria-label="Neuer Wiederherstellungsschlüssel"
+            aria-label={t('Neuer Wiederherstellungsschlüssel', 'New recovery key')}
             readOnly
             value={recoveryKey}
             className="w-full rounded-lg border bg-muted p-3 font-mono text-sm"
           />
-          <Button onClick={() => signOut({ callbackUrl: '/login' })}>Schlüssel gespeichert · neu anmelden</Button>
+          <Button onClick={() => signOut({ callbackUrl: '/login' })}>{t('Schlüssel gespeichert · neu anmelden', 'Key saved · sign in again')}</Button>
         </div>
       ) : (
         <>
           <form onSubmit={save} className="space-y-3">
             <label className="block text-sm">
-              Benutzername
+              {t('Benutzername', 'Username')}
               <input
                 required
                 minLength={3}
@@ -696,12 +717,12 @@ export function AccountPanel({
               />
             </label>
             <label className="block text-sm">
-              E-Mail-Adresse <span className="text-muted-foreground">(empfohlen für Login, Passwort-Reset &amp; Google-Verknüpfung)</span>
+              {t('E-Mail-Adresse', 'Email address')} <span className="text-muted-foreground">{t('(empfohlen für Login, Passwort-Reset & Google-Verknüpfung)', '(recommended for login, password reset & Google linking)')}</span>
               <input
                 type="email"
                 maxLength={254}
                 autoComplete="email"
-                placeholder="name@beispiel.de"
+                placeholder={t('name@beispiel.de', 'name@example.com')}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3"
@@ -709,7 +730,7 @@ export function AccountPanel({
             </label>
             {hasLocalAccount && (
               <label className="block text-sm">
-                Aktuelles Passwort (zur Bestätigung von Änderungen)
+                {t('Aktuelles Passwort (zur Bestätigung von Änderungen)', 'Current password (to confirm changes)')}
                 <div className="relative mt-1">
                   <input
                     required
@@ -723,8 +744,8 @@ export function AccountPanel({
                   <button
                     type="button"
                     onClick={() => setShowCurrentPassword(v => !v)}
-                    aria-label={showCurrentPassword ? 'Aktuelles Passwort verbergen' : 'Aktuelles Passwort anzeigen'}
-                    title={showCurrentPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
+                    aria-label={showCurrentPassword ? t('Aktuelles Passwort verbergen', 'Hide current password') : t('Aktuelles Passwort anzeigen', 'Show current password')}
+                    title={showCurrentPassword ? t('Passwort verbergen', 'Hide password') : t('Passwort anzeigen', 'Show password')}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                   >
                     {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -733,7 +754,7 @@ export function AccountPanel({
               </label>
             )}
             <label className="block text-sm">
-              {hasLocalAccount ? 'Neues Passwort (optional – leer lassen zum Behalten)' : 'Passwort festlegen (mindestens 6 Zeichen)'}
+              {hasLocalAccount ? t('Neues Passwort (optional – leer lassen zum Behalten)', 'New password (optional – leave blank to keep current)') : t('Passwort festlegen (mindestens 6 Zeichen)', 'Set password (at least 6 characters)')}
               <div className="relative mt-1">
                 <input
                   required={!hasLocalAccount}
@@ -748,8 +769,8 @@ export function AccountPanel({
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(v => !v)}
-                  aria-label={showNewPassword ? 'Neues Passwort verbergen' : 'Neues Passwort anzeigen'}
-                  title={showNewPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
+                  aria-label={showNewPassword ? t('Neues Passwort verbergen', 'Hide new password') : t('Neues Passwort anzeigen', 'Show new password')}
+                  title={showNewPassword ? t('Passwort verbergen', 'Hide password') : t('Passwort anzeigen', 'Show password')}
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                 >
                   {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -757,13 +778,13 @@ export function AccountPanel({
               </div>
             </label>
             <Button disabled={busy} type="submit">
-              {hasLocalAccount ? 'Zugangsdaten speichern' : 'Lokales Passwort & Benutzername einrichten'}
+              {hasLocalAccount ? t('Zugangsdaten speichern', 'Save credentials') : t('Lokales Passwort & Benutzername einrichten', 'Set local password & username')}
             </Button>
           </form>
 
           <div className="mt-5 flex flex-wrap gap-2 border-t pt-4">
             <Button disabled={busy} variant="outline" onClick={logoutEverywhere}>
-              <LogOut className="h-4 w-4" /> Alle Geräte abmelden
+              <LogOut className="h-4 w-4" /> {t('Alle Geräte abmelden', 'Sign out all devices')}
             </Button>
             <Button
               disabled={busy || (hasLocalAccount && !currentPassword)}
@@ -771,12 +792,12 @@ export function AccountPanel({
               className="text-destructive"
               onClick={deleteAccount}
             >
-              <Trash2 className="h-4 w-4" /> Konto löschen
+              <Trash2 className="h-4 w-4" /> {t('Konto löschen', 'Delete account')}
             </Button>
           </div>
           {hasLocalAccount && (
             <p className="mt-2 text-xs text-muted-foreground">
-              Zum Löschen oben das aktuelle Passwort eingeben. Gespeicherte Planungen und alle Kalender-Abos werden ebenfalls gelöscht.
+              {t('Zum Löschen oben das aktuelle Passwort eingeben. Gespeicherte Planungen und alle Kalender-Abos werden ebenfalls gelöscht.', 'Enter your current password above to delete. Saved plans and all calendar feeds will also be deleted.')}
             </p>
           )}
         </>

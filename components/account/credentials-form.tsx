@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { KeyRound, ArrowRight, ShieldCheck, Eye, EyeOff, Mail, AlertTriangle, CheckCircle2, Fingerprint } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useLanguage } from '@/components/i18n/language-provider'
+import { LanguageToggle } from '@/components/layout/language-toggle'
 
 function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64Url.length % 4)) % 4)
@@ -36,6 +38,7 @@ export function CredentialsForm({
   githubEnabled?: boolean
   smtpEnabled?: boolean
 }) {
+  const { t } = useLanguage()
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [registerWithoutEmail, setRegisterWithoutEmail] = useState(false)
@@ -64,12 +67,12 @@ export function CredentialsForm({
 
   const heading =
     mode === 'register'
-      ? 'Dein Konto erstellen'
+      ? t('Dein Konto erstellen', 'Create your account')
       : mode === 'recover'
         ? resetTokenFromUrl
-          ? 'Neues Passwort festlegen'
-          : 'Passwort vergessen / Konto retten'
-        : 'Willkommen zurück'
+          ? t('Neues Passwort festlegen', 'Set new password')
+          : t('Passwort vergessen / Konto retten', 'Forgot password / Recover account')
+        : t('Willkommen zurück', 'Welcome back')
   const showSocial = mode !== 'recover' && (googleEnabled || githubEnabled)
 
   async function login(customIdentifier?: string) {
@@ -97,8 +100,8 @@ export function CredentialsForm({
     if (result?.error) {
       throw new Error(
         totpStepRequired
-          ? 'Ungültiger 2FA-Code oder Wiederherstellungsschlüssel.'
-          : 'Anmeldung fehlgeschlagen. Prüfe deine Angaben oder versuche es später erneut.',
+          ? t('Ungültiger 2FA-Code oder Wiederherstellungsschlüssel.', 'Invalid 2FA code or recovery key.')
+          : t('Anmeldung fehlgeschlagen. Prüfe deine Angaben oder versuche es später erneut.', 'Sign-in failed. Check your credentials or try again later.'),
       )
     }
     window.location.assign('/')
@@ -106,7 +109,7 @@ export function CredentialsForm({
 
   async function loginWithPasskey() {
     if (typeof window === 'undefined' || !window.PublicKeyCredential) {
-      setError('Dein Browser oder Gerät unterstützt leider keine Passkeys (WebAuthn).')
+      setError(t('Dein Browser oder Gerät unterstützt leider keine Passkeys (WebAuthn).', 'Your browser or device does not support passkeys (WebAuthn).'))
       return
     }
     setBusy(true)
@@ -118,7 +121,7 @@ export function CredentialsForm({
         body: JSON.stringify({ action: 'auth_options', username: username.trim() }),
       })
       const optData = await optRes.json()
-      if (!optRes.ok) throw new Error(optData.error || 'Passkey-Anmeldung konnte nicht gestartet werden.')
+      if (!optRes.ok) throw new Error(optData.error || t('Passkey-Anmeldung konnte nicht gestartet werden.', 'Could not start passkey sign-in.'))
 
       const publicKeyOptions: PublicKeyCredentialRequestOptions = {
         challenge: base64UrlToUint8Array(optData.challenge),
@@ -139,7 +142,7 @@ export function CredentialsForm({
       const credential = (await navigator.credentials.get({
         publicKey: publicKeyOptions,
       })) as PublicKeyCredential | null
-      if (!credential) throw new Error('Kein Passkey ausgewählt.')
+      if (!credential) throw new Error(t('Kein Passkey ausgewählt.', 'No passkey selected.'))
 
       const assertion = credential.response as AuthenticatorAssertionResponse
       const verifyRes = await fetch('/api/account/passkeys', {
@@ -156,20 +159,20 @@ export function CredentialsForm({
       })
       const verifyData = await verifyRes.json()
       if (!verifyRes.ok || !verifyData.passkeyLoginToken) {
-        throw new Error(verifyData.error || 'Passkey konnte nicht verifiziert werden.')
+        throw new Error(verifyData.error || t('Passkey konnte nicht verifiziert werden.', 'Passkey could not be verified.'))
       }
 
       const result = await signIn('credentials', {
         passkeyLoginToken: verifyData.passkeyLoginToken,
         redirect: false,
       })
-      if (result?.error) throw new Error('Passkey-Sitzung konnte nicht erstellt werden.')
+      if (result?.error) throw new Error(t('Passkey-Sitzung konnte nicht erstellt werden.', 'Could not create passkey session.'))
       window.location.assign('/')
     } catch (err) {
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        setError('Passkey-Vorgang wurde abgebrochen.')
+        setError(t('Passkey-Vorgang wurde abgebrochen.', 'Passkey operation was cancelled.'))
       } else {
-        setError(err instanceof Error ? err.message : 'Passkey-Anmeldung fehlgeschlagen.')
+        setError(err instanceof Error ? err.message : t('Passkey-Anmeldung fehlgeschlagen.', 'Passkey sign-in failed.'))
       }
     } finally {
       setBusy(false)
@@ -190,7 +193,7 @@ export function CredentialsForm({
 
       if (mode === 'register') {
         if (!registerWithoutEmail && !email.trim()) {
-          throw new Error('Bitte gib deine E-Mail-Adresse ein oder wähle explizit die Registrierung ohne E-Mail.')
+          throw new Error(t('Bitte gib deine E-Mail-Adresse ein oder wähle explizit die Registrierung ohne E-Mail.', 'Please enter your email address or explicitly choose to register without email.'))
         }
         const response = await fetch('/api/account/register', {
           method: 'POST',
@@ -202,7 +205,7 @@ export function CredentialsForm({
           }),
         })
         const data = await response.json()
-        if (!response.ok) throw new Error(data.error ?? 'Bitte erneut versuchen.')
+        if (!response.ok) throw new Error(data.error ?? t('Bitte erneut versuchen.', 'Please try again.'))
         setRecoveryKey(data.recoveryKey)
         return
       }
@@ -219,7 +222,7 @@ export function CredentialsForm({
           }),
         })
         const data = await response.json()
-        if (!response.ok) throw new Error(data.error ?? 'Passwort konnte nicht zurückgesetzt werden.')
+        if (!response.ok) throw new Error(data.error ?? t('Passwort konnte nicht zurückgesetzt werden.', 'Could not reset password.'))
         if (data.loginIdentifier) setUsername(data.loginIdentifier)
         setRecoveryKey(data.recoveryKey)
         return
@@ -235,8 +238,8 @@ export function CredentialsForm({
           }),
         })
         const data = await response.json()
-        if (!response.ok) throw new Error(data.error ?? 'E-Mail konnte nicht gesendet werden.')
-        setEmailResetSentMessage(data.message || 'Falls ein Konto mit E-Mail existiert, wurde ein Reset-Link gesendet.')
+        if (!response.ok) throw new Error(data.error ?? t('E-Mail konnte nicht gesendet werden.', 'Could not send email.'))
+        setEmailResetSentMessage(data.message || t('Falls ein Konto mit E-Mail existiert, wurde ein Reset-Link gesendet.', 'If an account with that email exists, a reset link was sent.'))
         return
       }
 
@@ -251,10 +254,10 @@ export function CredentialsForm({
         }),
       })
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error ?? 'Bitte erneut versuchen.')
+      if (!response.ok) throw new Error(data.error ?? t('Bitte erneut versuchen.', 'Please try again.'))
       setRecoveryKey(data.recoveryKey)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verbindung fehlgeschlagen.')
+      setError(err instanceof Error ? err.message : t('Verbindung fehlgeschlagen.', 'Connection failed.'))
     } finally {
       setBusy(false)
     }
@@ -263,13 +266,16 @@ export function CredentialsForm({
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
-        <Link href="/" className="inline-flex items-center gap-2 font-semibold">
-          <img src="/icon.svg" alt="" className="h-6 w-6" /> Urlaubsplaner
-        </Link>
+        <div className="flex items-center justify-between gap-2">
+          <Link href="/" className="inline-flex items-center gap-2 font-semibold">
+            <img src="/icon.svg" alt="" className="h-6 w-6" /> {t('Urlaubsplaner', 'Vacation Planner')}
+          </Link>
+          <LanguageToggle />
+        </div>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Dein Urlaub und deine Einstellungen auf allen Geräten.
+            {t('Dein Urlaub und deine Einstellungen auf allen Geräten.', 'Your vacation plan and settings across all devices.')}
           </p>
         </div>
 
@@ -283,7 +289,7 @@ export function CredentialsForm({
           <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300 space-y-2">
             <div className="flex items-center gap-2 font-semibold">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
-              E-Mail-Anfrage verarbeitet
+              {t('E-Mail-Anfrage verarbeitet', 'Email request processed')}
             </div>
             <p className="text-xs leading-relaxed">{emailResetSentMessage}</p>
           </div>
@@ -292,19 +298,19 @@ export function CredentialsForm({
         {recoveryKey ? (
           <div className="space-y-4">
             <h2 className="flex items-center gap-2 font-medium">
-              <ShieldCheck className="h-5 w-5 text-primary" /> Wiederherstellungsschlüssel sichern
+              <ShieldCheck className="h-5 w-5 text-primary" /> {t('Wiederherstellungsschlüssel sichern', 'Save your recovery key')}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Speichere diesen Schlüssel in deinem Passwortmanager. Er wird nur jetzt angezeigt und dient als zusätzliches Notfall-Backup für dein Konto.
+              {t('Speichere diesen Schlüssel in deinem Passwortmanager. Er wird nur jetzt angezeigt und dient als zusätzliches Notfall-Backup für dein Konto.', 'Save this key in your password manager. It is shown only once and serves as an emergency backup for your account.')}
             </p>
             <textarea
-              aria-label="Wiederherstellungsschlüssel"
+              aria-label={t('Wiederherstellungsschlüssel', 'Recovery key')}
               readOnly
               value={recoveryKey}
               className="w-full resize-none rounded-lg border bg-muted p-3 font-mono text-sm"
             />
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={savedKey} onChange={e => setSavedKey(e.target.checked)} /> Ich habe den Schlüssel sicher gespeichert.
+              <input type="checkbox" checked={savedKey} onChange={e => setSavedKey(e.target.checked)} /> {t('Ich habe den Schlüssel sicher gespeichert.', 'I have saved the key securely.')}
             </label>
             <Button
               className="w-full"
@@ -314,12 +320,12 @@ export function CredentialsForm({
                 try {
                   await login()
                 } catch {
-                  setError('Konto gespeichert. Bitte melde dich mit deinem neuen Passwort an.')
+                  setError(t('Konto gespeichert. Bitte melde dich mit deinem neuen Passwort an.', 'Account saved. Please sign in with your new password.'))
                   setBusy(false)
                 }
               }}
             >
-              Zum Urlaubsplaner <ArrowRight className="h-4 w-4" />
+              {t('Zum Urlaubsplaner', 'Go to Vacation Planner')} <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
         ) : (
@@ -334,7 +340,7 @@ export function CredentialsForm({
                   onClick={() => void loginWithPasskey()}
                 >
                   <Fingerprint className="h-4 w-4 text-primary" />
-                  Mit Passkey anmelden (FaceID / TouchID / Gerät)
+                  {t('Mit Passkey anmelden (FaceID / TouchID / Gerät)', 'Sign in with Passkey (FaceID / TouchID / Device)')}
                 </Button>
                 <div className="relative py-1">
                   <div className="absolute inset-0 flex items-center">
@@ -342,7 +348,7 @@ export function CredentialsForm({
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
                     <span className="bg-card px-2 text-muted-foreground">
-                      oder mit Benutzername &amp; Passwort
+                      {t('oder mit Benutzername & Passwort', 'or with username & password')}
                     </span>
                   </div>
                 </div>
@@ -360,7 +366,7 @@ export function CredentialsForm({
                     onClick={() => void loginWithPasskey()}
                   >
                     <Fingerprint className="h-4 w-4 text-primary" />
-                    Mit Passkey anmelden (FaceID / TouchID / Gerät)
+                    {t('Mit Passkey anmelden (FaceID / TouchID / Gerät)', 'Sign in with Passkey (FaceID / TouchID / Device)')}
                   </Button>
                 )}
                 {googleEnabled && (
@@ -377,7 +383,7 @@ export function CredentialsForm({
                       <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09Z" />
                       <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96Z" />
                     </svg>
-                    Mit Google {mode === 'register' ? 'registrieren' : 'anmelden'}
+                    {mode === 'register' ? t('Mit Google registrieren', 'Sign up with Google') : t('Mit Google anmelden', 'Sign in with Google')}
                   </Button>
                 )}
                 {githubEnabled && (
@@ -391,7 +397,7 @@ export function CredentialsForm({
                     <svg className="h-4 w-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.05 11.05 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
                     </svg>
-                    Mit GitHub {mode === 'register' ? 'registrieren' : 'anmelden'}
+                    {mode === 'register' ? t('Mit GitHub registrieren', 'Sign up with GitHub') : t('Mit GitHub anmelden', 'Sign in with GitHub')}
                   </Button>
                 )}
                 <div className="relative py-2">
@@ -400,7 +406,7 @@ export function CredentialsForm({
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
                     <span className="bg-card px-2 text-muted-foreground">
-                      {mode === 'login' ? 'oder mit E-Mail / Benutzername' : 'oder direkt registrieren'}
+                      {mode === 'login' ? t('oder mit E-Mail / Benutzername', 'or with email / username') : t('oder direkt registrieren', 'or register directly')}
                     </span>
                   </div>
                 </div>
@@ -416,7 +422,7 @@ export function CredentialsForm({
                     recoverTab === 'email' ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  <Mail className="h-3.5 w-3.5" /> Per E-Mail
+                  <Mail className="h-3.5 w-3.5" /> {t('Per E-Mail', 'By email')}
                 </button>
                 <button
                   type="button"
@@ -425,7 +431,7 @@ export function CredentialsForm({
                     recoverTab === 'key' ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  <KeyRound className="h-3.5 w-3.5" /> Mit Notfall-Schlüssel
+                  <KeyRound className="h-3.5 w-3.5" /> {t('Mit Notfall-Schlüssel', 'With recovery key')}
                 </button>
               </div>
             )}
@@ -435,17 +441,17 @@ export function CredentialsForm({
                 <div>
                   <label className="block space-y-1.5 text-sm font-medium">
                     {mode === 'register'
-                      ? 'Benutzername'
+                      ? t('Benutzername', 'Username')
                       : mode === 'recover' && recoverTab === 'email'
-                        ? 'Hinterlegte E-Mail-Adresse oder Benutzername'
-                        : 'Benutzername oder E-Mail-Adresse'}
+                        ? t('Hinterlegte E-Mail-Adresse oder Benutzername', 'Registered email address or username')
+                        : t('Benutzername oder E-Mail-Adresse', 'Username or email address')}
                     <input
                       required
                       autoComplete="username"
                       minLength={3}
                       maxLength={mode === 'register' ? 32 : 160}
                       pattern={mode === 'register' ? '[A-Za-z0-9][A-Za-z0-9._\\-]{2,31}' : undefined}
-                      placeholder={mode === 'register' ? 'z.B. max.mustermann' : 'name@beispiel.de oder benutzername'}
+                      placeholder={mode === 'register' ? t('z.B. max.mustermann', 'e.g. alex.smith') : t('name@beispiel.de oder benutzername', 'name@example.com or username')}
                       value={username}
                       onChange={e => setUsername(e.target.value)}
                       className="min-h-11 w-full rounded-lg border bg-background px-3 font-normal"
@@ -453,7 +459,7 @@ export function CredentialsForm({
                   </label>
                   {mode === 'register' && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      3–32 Zeichen: Buchstaben, Zahlen, Punkt, Bindestrich oder Unterstrich.
+                      {t('3–32 Zeichen: Buchstaben, Zahlen, Punkt, Bindestrich oder Unterstrich.', '3–32 characters: letters, numbers, dot, hyphen, or underscore.')}
                     </p>
                   )}
                 </div>
@@ -463,29 +469,32 @@ export function CredentialsForm({
                 <div className="space-y-2.5">
                   {!registerWithoutEmail ? (
                     <label className="block space-y-1.5 text-sm font-medium">
-                      E-Mail-Adresse
+                      {t('E-Mail-Adresse', 'Email address')}
                       <input
                         required
                         type="email"
                         autoComplete="email"
                         maxLength={254}
-                        placeholder="name@beispiel.de"
+                        placeholder={t('name@beispiel.de', 'name@example.com')}
                         value={email}
                         onChange={e => setEmail(e.target.value)}
                         className="min-h-11 w-full rounded-lg border bg-background px-3 font-normal"
                       />
                       <span className="block text-xs font-normal text-muted-foreground">
-                        Ermöglicht Anmeldung per E-Mail, „Passwort vergessen“-Mails sowie die automatische Verknüpfung mit Google/GitHub.
+                        {t('Ermöglicht Anmeldung per E-Mail, „Passwort vergessen“-Mails sowie die automatische Verknüpfung mit Google/GitHub.', 'Enables email sign-in, password reset emails, and automatic linking with Google/GitHub.')}
                       </span>
                     </label>
                   ) : (
                     <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 space-y-1">
                       <div className="flex items-center gap-1.5 font-semibold">
                         <AlertTriangle className="h-4 w-4 shrink-0" />
-                        Registrierung ohne E-Mail-Adresse
+                        {t('Registrierung ohne E-Mail-Adresse', 'Register without email address')}
                       </div>
                       <p className="leading-relaxed">
-                        Ohne E-Mail-Adresse können wir dir bei Passwortverlust <strong>keine Reset-E-Mail</strong> zusenden und dein Konto nicht automatisch über deine E-Mail mit Google verknüpfen. Du kannst dein Passwort dann nur mit deinem Wiederherstellungsschlüssel zurücksetzen.
+                        {t(
+                          'Ohne E-Mail-Adresse können wir dir bei Passwortverlust keine Reset-E-Mail zusenden und dein Konto nicht automatisch über deine E-Mail mit Google verknüpfen. Du kannst dein Passwort dann nur mit deinem Wiederherstellungsschlüssel zurücksetzen.',
+                          'Without an email address we cannot send password reset emails or link Google automatically by email. You can only reset your password using your recovery key.',
+                        )}
                       </p>
                     </div>
                   )}
@@ -500,14 +509,14 @@ export function CredentialsForm({
                       }}
                       className="rounded border"
                     />
-                    Ohne E-Mail-Adresse registrieren (nur mit Benutzername &amp; Notfall-Schlüssel)
+                    {t('Ohne E-Mail-Adresse registrieren (nur mit Benutzername & Notfall-Schlüssel)', 'Register without email (username & recovery key only)')}
                   </label>
                 </div>
               )}
 
               {mode === 'recover' && !resetTokenFromUrl && recoverTab === 'key' && (
                 <label className="block space-y-1.5 text-sm font-medium">
-                  Wiederherstellungsschlüssel
+                  {t('Wiederherstellungsschlüssel', 'Recovery key')}
                   <input
                     required
                     autoComplete="off"
@@ -521,7 +530,7 @@ export function CredentialsForm({
               {(mode !== 'recover' || resetTokenFromUrl || recoverTab === 'key') && (
                 <div>
                   <label className="block space-y-1.5 text-sm font-medium">
-                    {mode === 'recover' ? 'Neues Passwort' : 'Passwort'}
+                    {mode === 'recover' ? t('Neues Passwort', 'New password') : t('Passwort', 'Password')}
                     <div className="relative">
                       <input
                         required
@@ -536,15 +545,15 @@ export function CredentialsForm({
                       <button
                         type="button"
                         onClick={() => setShowPassword(v => !v)}
-                        aria-label={showPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
-                        title={showPassword ? 'Passwort verbergen' : 'Passwort anzeigen'}
+                        aria-label={showPassword ? t('Passwort verbergen', 'Hide password') : t('Passwort anzeigen', 'Show password')}
+                        title={showPassword ? t('Passwort verbergen', 'Hide password') : t('Passwort anzeigen', 'Show password')}
                         className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                       >
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
                   </label>
-                  {mode !== 'login' && <p className="mt-1 text-xs text-muted-foreground">Mindestens 6 Zeichen.</p>}
+                  {mode !== 'login' && <p className="mt-1 text-xs text-muted-foreground">{t('Mindestens 6 Zeichen.', 'At least 6 characters.')}</p>}
                 </div>
               )}
 
@@ -553,21 +562,21 @@ export function CredentialsForm({
                   <label className="block space-y-1 text-sm font-medium">
                     <span className="flex items-center gap-1.5 text-primary">
                       <ShieldCheck className="h-4 w-4" />
-                      Zwei-Faktor-Code (Authenticator-App)
+                      {t('Zwei-Faktor-Code (Authenticator-App)', 'Two-factor code (Authenticator app)')}
                     </span>
                     <input
                       required
                       autoFocus
                       inputMode="numeric"
                       autoComplete="one-time-code"
-                      placeholder="6-stelliger Code (oder Notfall-Schlüssel)"
+                      placeholder={t('6-stelliger Code (oder Notfall-Schlüssel)', '6-digit code (or recovery key)')}
                       value={totpCode}
                       onChange={e => setTotpCode(e.target.value)}
                       className="min-h-11 w-full rounded-lg border bg-background px-3 font-mono text-sm tracking-widest"
                     />
                   </label>
                   <p className="text-[11px] text-muted-foreground">
-                    Gib den 6-stelligen Code aus deiner Authenticator-App (oder deinen Wiederherstellungsschlüssel) ein.
+                    {t('Gib den 6-stelligen Code aus deiner Authenticator-App (oder deinen Wiederherstellungsschlüssel) ein.', 'Enter the 6-digit code from your authenticator app (or your recovery key).')}
                   </p>
                 </div>
               )}
@@ -576,18 +585,18 @@ export function CredentialsForm({
                 {mode === 'recover' && !resetTokenFromUrl && recoverTab === 'email' ? (
                   <>
                     <Mail className="h-4 w-4" />
-                    {busy ? 'Bitte warten…' : 'Reset-Link per E-Mail anfordern'}
+                    {busy ? t('Bitte warten…', 'Please wait…') : t('Reset-Link per E-Mail anfordern', 'Request reset link by email')}
                   </>
                 ) : (
                   <>
                     <KeyRound className="h-4 w-4" />
                     {busy
-                      ? 'Bitte warten…'
+                      ? t('Bitte warten…', 'Please wait…')
                       : mode === 'login'
-                        ? 'Anmelden'
+                        ? t('Anmelden', 'Sign in')
                         : mode === 'register'
-                          ? 'Konto erstellen'
-                          : 'Passwort zurücksetzen'}
+                          ? t('Konto erstellen', 'Create account')
+                          : t('Passwort zurücksetzen', 'Reset password')}
                   </>
                 )}
               </Button>
@@ -596,14 +605,14 @@ export function CredentialsForm({
         )}
 
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-primary">
-          {mode !== 'login' && <Link href="/login">Anmelden</Link>}
-          {mode !== 'register' && <Link href="/register">Konto erstellen</Link>}
-          {mode !== 'recover' && <Link href="/recover">Passwort vergessen?</Link>}
+          {mode !== 'login' && <Link href="/login">{t('Anmelden', 'Sign in')}</Link>}
+          {mode !== 'register' && <Link href="/register">{t('Konto erstellen', 'Create account')}</Link>}
+          {mode !== 'recover' && <Link href="/recover">{t('Passwort vergessen?', 'Forgot password?')}</Link>}
         </div>
 
         {legacyLoginEnabled && mode === 'login' && (
           <Button variant="ghost" className="w-full text-xs text-muted-foreground" onClick={() => signIn('keycloak', { callbackUrl: '/' })}>
-            Bestehendes Keycloak-Konto anmelden
+            {t('Bestehendes Keycloak-Konto anmelden', 'Sign in with existing Keycloak account')}
           </Button>
         )}
       </div>

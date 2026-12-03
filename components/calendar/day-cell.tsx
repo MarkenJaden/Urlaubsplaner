@@ -3,6 +3,8 @@
 import { cn } from '@/lib/utils'
 import type { VacationEntry, Holiday, EntryType } from '@/types'
 import type { BridgeDay } from '@/lib/bridge-days'
+import { localizedName } from '@/lib/holiday-regions'
+import { useLanguage } from '@/components/i18n/language-provider'
 import { format, parseISO } from 'date-fns'
 import { StickyNote } from 'lucide-react'
 
@@ -79,10 +81,6 @@ function getHolidayForDate(holidays: Holiday[], date: Date): Holiday | undefined
   })
 }
 
-function getHolidayName(h: Holiday): string {
-  return h.name.find(n => n.language === 'DE')?.text ?? h.name[0]?.text ?? ''
-}
-
 function getHeatmapClass(value?: number): string {
   if (value === undefined || value <= 0) return ''
   if (value <= 0.25) return 'bg-lime-200/90 text-lime-950 dark:bg-lime-500/35 dark:text-lime-100'
@@ -99,9 +97,12 @@ export function DayCell({
   showBridgeDays, showOtherMonthDays, sharedItems = [],
   onToggle, onCellPointerDown, selectedType, onHover,
 }: DayCellProps) {
+  const { language, t } = useLanguage()
   if (isOtherMonth && !showOtherMonthDays) {
     return <div className="aspect-square" />
   }
+
+  const getHolidayName = (h: Holiday) => localizedName(h.name, '', language)
 
   // Entries are stored as UTC midnight; compare calendar dates, not local instants.
   const key = format(date, 'yyyy-MM-dd')
@@ -129,45 +130,47 @@ export function DayCell({
   const buildTitle = (): string => {
     const parts: string[] = []
     if (suggestionPreview) {
-      parts.push(`✨ Vorschlag: ${suggestionPreview.label} (${suggestionPreview.cost} UT → ${suggestionPreview.freeDaysGained} Tage frei, ${suggestionPreview.efficiency.toFixed(1)}x)`)
-      parts.push('Tipp: Enden ziehen (◀/▶) zum Kürzen/Verlängern oder Mitte ziehen zum Verschieben')
+      parts.push(`✨ ${t('Vorschlag', 'Suggestion')}: ${suggestionPreview.label} (${suggestionPreview.cost} ${t('UT', 'd')} → ${suggestionPreview.freeDaysGained} ${t('Tage frei', 'days off')}, ${suggestionPreview.efficiency.toFixed(1)}x)`)
+      parts.push(t('Tipp: Enden ziehen (◀/▶) zum Kürzen/Verlängern oder Mitte ziehen zum Verschieben', 'Tip: Drag ends (◀/▶) to resize or middle to move'))
     }
     if (publicHoliday) {
-      const regLabel = isPublicHolidayRegional ? ' (Feiertag im eigenen Bundesland)' : ' (Gesetzlicher Feiertag)'
-      parts.push(`🎉 Feiertag: ${getHolidayName(publicHoliday)}${regLabel}`)
-      if (hasVacation) parts.push('Feiertag im Urlaub (0 Urlaubstage abgezogen)')
-      if (hasGleittag) parts.push('Hinweis: Gleittag auf einem gesetzlichen Feiertag')
+      const regLabel = isPublicHolidayRegional
+        ? t(' (Feiertag im eigenen Bundesland)', ' (Regional public holiday)')
+        : t(' (Gesetzlicher Feiertag)', ' (Public holiday)')
+      parts.push(`🎉 ${t('Feiertag', 'Holiday')}: ${getHolidayName(publicHoliday)}${regLabel}`)
+      if (hasVacation) parts.push(t('Feiertag im Urlaub (0 Urlaubstage abgezogen)', 'Holiday during leave (0 vacation days deducted)'))
+      if (hasGleittag) parts.push(t('Hinweis: Gleittag auf einem gesetzlichen Feiertag', 'Note: Flex day falls on a public holiday'))
     }
     if (schoolHoliday) {
-      parts.push(`🏫 Schulferien: ${getHolidayName(schoolHoliday)}`)
-      if (hasVacation) parts.push('✓ Liegt in den Schulferien deines Bundeslands')
+      parts.push(`🏫 ${t('Schulferien', 'School break')}: ${getHolidayName(schoolHoliday)}`)
+      if (hasVacation) parts.push(t('✓ Liegt in den Schulferien deines Bundeslands', '✓ Within your region\'s school holidays'))
     }
     if (showBridgeDays && isBridgeDay && bridgeDayInfo) {
       const before = bridgeDayInfo.connectsBeforeName
       const after = bridgeDayInfo.connectsAfterName
-      parts.push(`🌉 Brückentag → verbindet ${before} mit ${after}`)
-      parts.push(`1 Tag Urlaub → ${bridgeDayInfo.freeDaysGained} Tage frei`)
+      parts.push(`🌉 ${t('Brückentag → verbindet', 'Bridge day → connects')} ${before} ${t('mit', 'with')} ${after}`)
+      parts.push(t(`1 Tag Urlaub → ${bridgeDayInfo.freeDaysGained} Tage frei`, `1 day leave → ${bridgeDayInfo.freeDaysGained} days off`))
     } else if (showBridgeDays && isBridgeDay) {
-      parts.push('🌉 Brückentag')
+      parts.push(`🌉 ${t('Brückentag', 'Bridge day')}`)
     }
-    if (vacation) parts.push(`🌴 Urlaub${vacation.title ? `: ${vacation.title}` : ''}`)
-    if (gleittag) parts.push(`⏰ Gleittag${gleittag.title ? `: ${gleittag.title}` : ''}`)
-    if (special) parts.push(`✨ Sonderurlaub / Frei${special.title ? `: ${special.title}` : ''}`)
-    if (note) parts.push(`📝 Notiz: ${note.title ?? 'Notiz'}`)
+    if (vacation) parts.push(`🌴 ${t('Urlaub', 'Vacation')}${vacation.title ? `: ${vacation.title}` : ''}`)
+    if (gleittag) parts.push(`⏰ ${t('Gleittag', 'Flex day')}${gleittag.title ? `: ${gleittag.title}` : ''}`)
+    if (special) parts.push(`✨ ${t('Sonderurlaub / Frei', 'Special leave / Off')}${special.title ? `: ${special.title}` : ''}`)
+    if (note) parts.push(`📝 ${t('Notiz', 'Note')}: ${note.title ?? t('Notiz', 'Note')}`)
     for (const s of sharedItems) {
       const tLabel =
         s.type === 'vacation'
-          ? `Urlaub${s.title ? `: ${s.title}` : ''}`
+          ? `${t('Urlaub', 'Vacation')}${s.title ? `: ${s.title}` : ''}`
           : s.type === 'gleittag'
-            ? `Gleittag${s.title ? `: ${s.title}` : ''}`
+            ? `${t('Gleittag', 'Flex day')}${s.title ? `: ${s.title}` : ''}`
             : s.type === 'special'
-              ? `Sonderurlaub / Frei${s.title ? `: ${s.title}` : ''}`
+              ? `${t('Sonderurlaub / Frei', 'Special leave / Off')}${s.title ? `: ${s.title}` : ''}`
               : s.type === 'off_day'
-                ? `Regulär frei (${s.title || 'Arbeitszeitmodell'})`
-                : `Notiz${s.title ? `: ${s.title}` : ''}`
+                ? `${t('Regulär frei', 'Regular off-day')} (${s.title || t('Arbeitszeitmodell', 'Work schedule')})`
+                : `${t('Notiz', 'Note')}${s.title ? `: ${s.title}` : ''}`
       parts.push(`${s.label}: ${tLabel}`)
     }
-    if (comparisonStates.length) parts.push(`Ferien-Dichte (${comparisonStates.length} Regionen): ${comparisonStates.join(', ')}`)
+    if (comparisonStates.length) parts.push(`${t('Ferien-Dichte', 'Holiday density')} (${comparisonStates.length} ${t('Regionen', 'regions')}): ${comparisonStates.join(', ')}`)
     return parts.join('\n')
   }
 
