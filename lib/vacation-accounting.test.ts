@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryoverBudget, christmasPartner, holidayDateSet, remainingWorkDays, summarizeCarryover, summarizeFlex, summarizeVacation, vacationBudget, vacationDayCost } from './vacation-accounting'
+import { carryoverBudget, christmasPartner, countAnnualWorkDays, countWorkDaysInMonth, holidayDateSet, remainingWorkDays, summarizeCarryover, summarizeFlex, summarizeVacation, vacationBudget, vacationDayCost } from './vacation-accounting'
 import type { Holiday } from '@/types'
 
 const holiday = (startDate: string, endDate = startDate): Holiday => ({ id: startDate, startDate, endDate, type: 'Public', name: [{ language: 'DE', text: 'Feiertag' }], nationwide: true })
@@ -91,5 +91,22 @@ describe('carryover vacation (Resturlaub) before March 31', () => {
       usedByMarch31: 2,
       expiringAfterMarch31: 2,
     })
+  })
+})
+
+describe('monthly and annual working day counts', () => {
+  it('counts working days per month respecting holidays, halfDaysChristmas and custom workDays', () => {
+    // May 2026: 31 days; weekends are May 2,3,9,10,16,17,23,24,30,31 (10 days); 1 May is Fri holiday -> 20 workdays
+    expect(countWorkDaysInMonth(2026, 4, options)).toBe(20)
+    // Dec 2026: 23 weekdays minus Dec 25 holiday (1) minus 0.5 each for Dec 24 & Dec 31 = 21
+    expect(countWorkDaysInMonth(2026, 11, options)).toBe(21)
+    expect(countWorkDaysInMonth(2026, 11, { ...options, halfDaysChristmas: false })).toBe(22)
+
+    // 4-day week (Mon-Thu) in May 2026: 16 Mon-Thu days (May 1 is Fri so holiday doesn't overlap Mon-Thu)
+    expect(countWorkDaysInMonth(2026, 4, { ...options, workDays: [1, 2, 3, 4] })).toBe(16)
+
+    const annual = countAnnualWorkDays(2026, options)
+    expect(annual.byMonth).toHaveLength(12)
+    expect(annual.total).toBe(annual.byMonth.reduce((a, b) => a + b, 0))
   })
 })

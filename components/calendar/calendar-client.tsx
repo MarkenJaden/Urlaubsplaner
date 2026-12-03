@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { Header } from '@/components/layout/header'
 import { Toolbar, type SharedPlanStatSummary } from '@/components/calendar/toolbar'
 import { YearView, type CalendarInteractionMode } from '@/components/calendar/year-view'
+import { CompanyCalendarView } from '@/components/calendar/company-calendar-view'
+import { LinearYearView } from '@/components/calendar/linear-year-view'
+import { QuarterView } from '@/components/calendar/quarter-view'
 import { SettingsPanel } from '@/components/calendar/settings-panel'
 import { SuggestionsPanel } from '@/components/calendar/suggestions-panel'
 import { ClipboardExportDialog } from '@/components/calendar/clipboard-export-dialog'
@@ -63,6 +66,9 @@ import {
   MapPin,
   BarChart3,
   CalendarDays,
+  CalendarRange,
+  Rows3,
+  Table2,
   Undo2,
   ArrowLeftRight,
 } from 'lucide-react'
@@ -70,10 +76,10 @@ import { useProfile, useUpdatePreferences } from '@/hooks/use-profile'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { parsePreferences, parseEntry, countryChangePatch, mergeSharedOverlays } from '@/lib/preferences'
+import { parsePreferences, parseEntry, countryChangePatch, mergeSharedOverlays, isValidCalendarView, isValidCalendarYear } from '@/lib/preferences'
 import { parseISO, format, eachDayOfInterval, differenceInCalendarDays } from 'date-fns'
 import { de } from 'date-fns/locale'
-import type { EntryType, Holiday, LocalConfig, PartnerPlanningMode, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
+import type { CalendarViewMode, EntryType, Holiday, LocalConfig, PartnerPlanningMode, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
 import type { DayInfo, SharedDayItem } from '@/components/calendar/day-cell'
 
 interface CalendarClientProps {
@@ -331,10 +337,21 @@ export function CalendarClient({
   initialCountry,
   initialSubdivision,
 }: CalendarClientProps) {
+  const serverPrefYear = (serverPrefs as UserPreferences | undefined)?.lastOpenedYear
+  const serverPrefView = (serverPrefs as UserPreferences | undefined)?.calendarView
+
   const [todayKey, setTodayKey] = useState(() => initialTodayKey ?? format(new Date(), 'yyyy-MM-dd'))
   const [year, setYear] = useState(
-    () => initialYear ?? Number((initialTodayKey ?? format(new Date(), 'yyyy-MM-dd')).slice(0, 4))
+    () =>
+      initialYear ??
+      (isValidCalendarYear(serverPrefYear)
+        ? serverPrefYear
+        : Number((initialTodayKey ?? format(new Date(), 'yyyy-MM-dd')).slice(0, 4))),
   )
+  const lastServerYearRef = useRef<number | undefined>(isValidCalendarYear(serverPrefYear) ? serverPrefYear : undefined)
+  const lastServerViewRef = useRef<CalendarViewMode | undefined>(isValidCalendarView(serverPrefView) ? serverPrefView : undefined)
+  const initialUrlYearRef = useRef(Boolean(initialYear))
+  const handleYearChangeRef = useRef<(nextYear: number) => void>(() => {})
 
   // Align todayKey with the browser's local calendar date after hydration and across midnight
   // without causing an SSR/client hydration mismatch when UTC and local dates differ.
@@ -359,7 +376,7 @@ export function CalendarClient({
   const [showScorecardDialog, setShowScorecardDialog] = useState(false)
   const [showApprovalSheetDialog, setShowApprovalSheetDialog] = useState(false)
   const [printMode, setPrintMode] = useState<'calendar' | 'request'>('calendar')
-  const [viewMode, setViewMode] = useState<'grid' | 'timeline'>('grid')
+  const [viewMode, setViewMode] = useState<CalendarViewMode>(() => (isValidCalendarView(serverPrefView) ? serverPrefView : 'grid'))
   const [arrivedViaShareLabel, setArrivedViaShareLabel] = useState<string | null>(null)
   const [hoveredDay, setHoveredDay] = useState<DayInfo | null>(null)
   const [activeDayKey, setActiveDayKey] = useState<string | null>(null)
@@ -451,6 +468,12 @@ export function CalendarClient({
         })
       } else {
         setConfig(loaded)
+      }
+      if (!initialYear && isValidCalendarYear(loaded.lastOpenedYear)) {
+        setYear(loaded.lastOpenedYear)
+      }
+      if (isValidCalendarView(loaded.calendarView)) {
+        setViewMode(loaded.calendarView)
       }
     } else {
       setGuestEntriesCount(loaded.entries?.length ?? 0)
@@ -664,7 +687,7 @@ export function CalendarClient({
       if (decoded && decoded.entries.length > 0) {
         const firstYear = Number(decoded.entries[0]?.date?.slice(0, 4))
         if (firstYear >= 2020 && firstYear <= 2100) {
-          setYear(firstYear)
+          handleYearChangeRef.current(firstYear)
         }
         const id = `snapshot-${decoded.label.toLowerCase().replace(/[^a-z0-9]/g, '-')}`
         setSharedOverlays(prev => {
@@ -1108,6 +1131,54 @@ export function CalendarClient({
       return next
     })
   }, [isLoggedIn, updatePreferences])
+
+  const handleYearChange = useCallback(
+    (nextYear: number) => {
+      const clamped = Math.min(2100, Math.max(2020, Math.round(nextYear)))
+      if (!isValidCalendarYear(clamped)) return
+      lastServerYearRef.current = clamped
+      initialUrlYearRef.current = false
+      setYear(clamped)
+      updateConfig({ lastOpenedYear: clamped })
+    },
+    [updateConfig],
+  )
+
+  useEffect(() => {
+    handleYearChangeRef.current = handleYearChange
+  }, [handleYearChange])
+
+  const handleViewModeChange = useCallback(
+    (nextView: CalendarViewMode) => {
+      if (!isValidCalendarView(nextView)) return
+      lastServerViewRef.current = nextView
+      setViewMode(nextView)
+      updateConfig({ calendarView: nextView })
+    },
+    [updateConfig],
+  )
+
+  const serverYear = (prefs as UserPreferences | undefined)?.lastOpenedYear
+  useEffect(() => {
+    if (!isLoggedIn || profile.isLoading) return
+    if (isValidCalendarYear(serverYear) && serverYear !== lastServerYearRef.current) {
+      lastServerYearRef.current = serverYear
+      if (initialUrlYearRef.current) {
+        initialUrlYearRef.current = false
+        return
+      }
+      setYear(serverYear)
+    }
+  }, [isLoggedIn, profile.isLoading, serverYear])
+
+  const serverView = (prefs as UserPreferences | undefined)?.calendarView
+  useEffect(() => {
+    if (!isLoggedIn || profile.isLoading) return
+    if (isValidCalendarView(serverView) && serverView !== lastServerViewRef.current) {
+      lastServerViewRef.current = serverView
+      setViewMode(serverView)
+    }
+  }, [isLoggedIn, profile.isLoading, serverView])
 
   const updateLocalEntries = useCallback((updater: (entries: LocalConfig['entries']) => LocalConfig['entries']) => {
     if (isLoggedIn) return
@@ -1752,14 +1823,14 @@ export function CalendarClient({
   const scrollToMonth = useCallback((targetYear: number, monthIndex: number) => {
     const mm = String(monthIndex + 1).padStart(2, '0')
     if (targetYear !== year) {
-      setYear(targetYear)
+      handleYearChange(targetYear)
       window.setTimeout(() => {
         document.getElementById(`month-${targetYear}-${mm}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       }, 120)
       return
     }
     document.getElementById(`month-${targetYear}-${mm}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [year])
+  }, [year, handleYearChange])
 
   const effectiveInteractionMode: CalendarInteractionMode = isCompactViewport ? mobileMode : 'auto'
 
@@ -2223,7 +2294,7 @@ export function CalendarClient({
                 className="h-8 text-xs gap-1.5 bg-background"
                 onClick={() => {
                   setArrivedViaShareLabel(null)
-                  setViewMode('timeline')
+                  handleViewModeChange('timeline')
                 }}
               >
                 <BarChart3 className="h-3.5 w-3.5 text-primary" />
@@ -2272,7 +2343,7 @@ export function CalendarClient({
                 <span>🎯 Jetzt schon für {year + 1} vorplanen:</span>
                 <button
                   type="button"
-                  onClick={() => setYear(year + 1)}
+                  onClick={() => handleYearChange(year + 1)}
                   className="underline font-semibold hover:text-emerald-600"
                 >
                   Zu {year + 1} wechseln
@@ -2282,35 +2353,37 @@ export function CalendarClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex items-center rounded-lg border bg-background p-0.5" role="group" aria-label="Ansicht wechseln">
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                aria-pressed={viewMode === 'grid'}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                  viewMode === 'grid'
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="sm:hidden">Gitter</span>
-                <span className="hidden sm:inline">Jahresgitter</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('timeline')}
-                aria-pressed={viewMode === 'timeline'}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                  viewMode === 'timeline'
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="sm:hidden">Timeline</span>
-                <span className="hidden sm:inline">Vergleichs-Timeline &amp; Ferien-Check</span>
-              </button>
+            <div className="inline-flex flex-wrap items-center rounded-lg border bg-background p-0.5" role="group" aria-label="Ansicht wechseln">
+              {(
+                [
+                  { id: 'grid', label: 'Jahresgitter', shortLabel: 'Gitter', title: '12 Monate als kompaktes Kalender-Gitter', icon: CalendarDays },
+                  { id: 'company', label: 'Betriebskalender', shortLabel: 'Betrieb', title: 'Klassischer Betriebskalender (12 × 31 Matrix mit KW & Arbeitstagen)', icon: Table2 },
+                  { id: 'linear', label: 'Monatszeilen', shortLabel: 'Zeilen', title: '12 horizontale Monatszeilen für lange Urlaubsblöcke', icon: Rows3 },
+                  { id: 'quarter', label: 'Quartal', shortLabel: 'Quartal', title: 'Fokussierte Quartalsansicht (3 Monate)', icon: CalendarRange },
+                  { id: 'timeline', label: 'Timeline', shortLabel: 'Timeline', title: 'Vergleichs-Timeline & Ferien-Check', icon: BarChart3 },
+                ] as const
+              ).map(opt => {
+                const Icon = opt.icon
+                const active = viewMode === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleViewModeChange(opt.id)}
+                    aria-pressed={active}
+                    title={opt.title}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="sm:hidden">{opt.shortLabel}</span>
+                    <span className="hidden sm:inline">{opt.label}</span>
+                  </button>
+                )
+              })}
             </div>
             {isFourthQuarterCurrentYear && (
               <Button
@@ -2318,7 +2391,7 @@ export function CalendarClient({
                 size="sm"
                 className="h-8 sm:h-7 px-2.5 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
                 onClick={() => {
-                  setYear(year + 1)
+                  handleYearChange(year + 1)
                   setShowSuggestions(true)
                 }}
               >
@@ -2414,7 +2487,7 @@ export function CalendarClient({
         />
 
         <Toolbar
-          year={year} onYearChange={setYear}
+          year={year} onYearChange={handleYearChange}
           workDays={workDays}
           selectedType={selectedType} onTypeChange={setSelectedType}
           showHeatmap={showHeatmap} onToggleHeatmap={(v) => updateConfig({ showHeatmap: v })}
@@ -2630,6 +2703,116 @@ export function CalendarClient({
               onOpenSuggestions={() => setShowSuggestions(true)}
             />
           </div>
+        ) : viewMode === 'company' ? (
+          <div className={printMode === 'request' ? 'print:hidden' : ''}>
+            <CompanyCalendarView
+              year={year}
+              todayKey={todayKey}
+              entries={entries}
+              publicHolidays={combinedPublicHolidays}
+              schoolHolidays={schoolHolidays}
+              workDays={workDays}
+              halfDaysChristmas={halfDaysChristmas}
+              countWeekendsAsVacation={countWeekendsAsVacation}
+              regionLabel={activeRegionLabel}
+              compareHolidays={comparison.holidays}
+              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              showHeatmap={showHeatmap}
+              showPublicHolidays={showPublicHolidays}
+              showSchoolHolidays={showSchoolHolidays}
+              bridgeDaySet={bridgeDaySet}
+              bridgeDayMap={bridgeDayMap}
+              showBridgeDays={showBridgeDays}
+              overBudgetDates={overBudgetDates}
+              overlays={sharedOverlays}
+              previewSuggestions={previewSuggestions}
+              selectedPreviewIndex={selectedPreviewIndex}
+              onSelectPreviewBlock={setSelectedPreviewIndex}
+              onDragPreviewBlock={handleDragPreviewBlock}
+              onToggle={handleToggle}
+              onSelectRange={handleSelectRange}
+              selectedType={selectedType}
+              onHover={setHoveredDay}
+              onSelectDate={(date) => setActiveDayKey(getDateKey(date))}
+              selectedDayKey={activeDayKey}
+              rangeAnchorKey={rangeAnchorKey}
+              interactionMode={effectiveInteractionMode}
+              onRangeStep={handleRangeStep}
+            />
+          </div>
+        ) : viewMode === 'linear' ? (
+          <div className={printMode === 'request' ? 'print:hidden' : ''}>
+            <LinearYearView
+              year={year}
+              todayKey={todayKey}
+              entries={entries}
+              publicHolidays={combinedPublicHolidays}
+              schoolHolidays={schoolHolidays}
+              workDays={workDays}
+              halfDaysChristmas={halfDaysChristmas}
+              countWeekendsAsVacation={countWeekendsAsVacation}
+              compareHolidays={comparison.holidays}
+              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              showHeatmap={showHeatmap}
+              showPublicHolidays={showPublicHolidays}
+              showSchoolHolidays={showSchoolHolidays}
+              bridgeDaySet={bridgeDaySet}
+              bridgeDayMap={bridgeDayMap}
+              showBridgeDays={showBridgeDays}
+              overBudgetDates={overBudgetDates}
+              overlays={sharedOverlays}
+              previewSuggestions={previewSuggestions}
+              selectedPreviewIndex={selectedPreviewIndex}
+              onSelectPreviewBlock={setSelectedPreviewIndex}
+              onDragPreviewBlock={handleDragPreviewBlock}
+              onToggle={handleToggle}
+              onSelectRange={handleSelectRange}
+              selectedType={selectedType}
+              onHover={setHoveredDay}
+              onSelectDate={(date) => setActiveDayKey(getDateKey(date))}
+              selectedDayKey={activeDayKey}
+              rangeAnchorKey={rangeAnchorKey}
+              interactionMode={effectiveInteractionMode}
+              onRangeStep={handleRangeStep}
+            />
+          </div>
+        ) : viewMode === 'quarter' ? (
+          <div className={printMode === 'request' ? 'print:hidden' : ''}>
+            <QuarterView
+              year={year}
+              todayKey={todayKey}
+              entries={entries}
+              publicHolidays={combinedPublicHolidays}
+              schoolHolidays={schoolHolidays}
+              workDays={workDays}
+              halfDaysChristmas={halfDaysChristmas}
+              countWeekendsAsVacation={countWeekendsAsVacation}
+              compareHolidays={comparison.holidays}
+              compareLabels={compareSubdivisions.map(code => subdivisionsData.find((s: { code: string }) => s.code === code)?.name?.find((n: { language: string }) => n.language === 'DE')?.text ?? code)}
+              showHeatmap={showHeatmap}
+              showPublicHolidays={showPublicHolidays}
+              showSchoolHolidays={showSchoolHolidays}
+              bridgeDaySet={bridgeDaySet}
+              bridgeDayMap={bridgeDayMap}
+              showBridgeDays={showBridgeDays}
+              showOtherMonthDays={showOtherMonthDays}
+              overBudgetDates={overBudgetDates}
+              overlays={sharedOverlays}
+              previewSuggestions={previewSuggestions}
+              selectedPreviewIndex={selectedPreviewIndex}
+              onSelectPreviewBlock={setSelectedPreviewIndex}
+              onDragPreviewBlock={handleDragPreviewBlock}
+              onToggle={handleToggle}
+              onSelectRange={handleSelectRange}
+              selectedType={selectedType}
+              onHover={setHoveredDay}
+              onSelectDate={(date) => setActiveDayKey(getDateKey(date))}
+              selectedDayKey={activeDayKey}
+              rangeAnchorKey={rangeAnchorKey}
+              interactionMode={effectiveInteractionMode}
+              onRangeStep={handleRangeStep}
+            />
+          </div>
         ) : (
           <div className={printMode === 'request' ? 'print:hidden' : ''}>
             {/* Mobile Month Jump Strip */}
@@ -2832,7 +3015,7 @@ export function CalendarClient({
         )}
 
         {/* Single-Row Sticky Mobile Bottom Dock */}
-        {viewMode === 'grid' && (
+        {viewMode !== 'timeline' && (
           <div
             className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] md:hidden print:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.08)]"
             role="region"

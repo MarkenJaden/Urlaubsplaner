@@ -106,4 +106,19 @@ describe('Gleitzeit preferences', () => {
       showEfficiency: false,
     })
   })
+
+  it('validates lastOpenedYear and calendarView for cross-device persistence', () => {
+    expect(parsePreferences({ lastOpenedYear: 2027, calendarView: 'company' })).toEqual({
+      lastOpenedYear: 2027,
+      calendarView: 'company',
+    })
+    for (const view of ['grid', 'company', 'linear', 'quarter', 'timeline'] as const) {
+      expect(parsePreferences({ calendarView: view })).toEqual({ calendarView: view })
+    }
+    expect(parsePreferences({ lastOpenedYear: 1999 })).toBeNull()
+    expect(parsePreferences({ lastOpenedYear: 2101 })).toBeNull()
+    expect(parsePreferences({ lastOpenedYear: 2026.5 })).toBeNull()
+    expect(parsePreferences({ lastOpenedYear: '2027' })).toBeNull()
+    expect(parsePreferences({ calendarView: 'agenda' })).toBeNull()
+  })
 })

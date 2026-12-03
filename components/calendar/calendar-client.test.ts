@@ -188,3 +188,42 @@ describe('self-shared overlay prevention and cleanup', () => {
     }
   })
 })
+
+describe('cross-device persistence of lastOpenedYear and calendarView', () => {
+  it('opens signed-in users directly on their stored lastOpenedYear and calendarView and persists changes', () => {
+    mocks.vacationsError = false
+    mocks.profilePreferences = { lastOpenedYear: 2028, calendarView: 'company' }
+    renderCalendar(true)
+
+    expect(screen.getByText('Betriebskalender 2028')).toBeTruthy()
+    expect(screen.getByText(/Gesamtarbeitstage:/)).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Januar' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Jahr' }))
+    expect(mocks.mutate).toHaveBeenCalledWith({ lastOpenedYear: 2029 })
+    expect(screen.getByText('Betriebskalender 2029')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Monatszeilen/ }))
+    expect(mocks.mutate).toHaveBeenCalledWith({ calendarView: 'linear' })
+    expect(screen.getByText(/Monatszeilen 2029/)).toBeTruthy()
+  }, 15000)
+
+  it('persists and restores lastOpenedYear and calendarView for guests via localStorage', () => {
+    localStorage.setItem(
+      'urlaubsplaner_config',
+      JSON.stringify({ lastOpenedYear: 2027, calendarView: 'quarter' }),
+    )
+    renderCalendar(false)
+
+    expect(screen.getByRole('group', { name: 'Quartal auswählen' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: /Urlaubsplaner 2027/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Betriebskalender/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Jahr' }))
+
+    const stored = JSON.parse(localStorage.getItem('urlaubsplaner_config') ?? '{}')
+    expect(stored.calendarView).toBe('company')
+    expect(stored.lastOpenedYear).toBe(2028)
+    expect(screen.getByText('Betriebskalender 2028')).toBeTruthy()
+  })
+})

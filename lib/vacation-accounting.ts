@@ -218,3 +218,32 @@ export function formatWorkDaysLabel(workDays?: number[]): string {
   const ordered = [1, 2, 3, 4, 5, 6, 0].filter(d => workDays.includes(d))
   return `${ordered.length}-Tage (${ordered.map(d => SHORT_WEEKDAY_LABELS[d]).join(', ')})`
 }
+
+/**
+ * Counts working days in a single month (0-indexed: 0=Jan..11=Dec) using the
+ * unified vacation cost rules (workDays, public holidays, halfDaysChristmas, countWeekendsAsVacation).
+ */
+export function countWorkDaysInMonth(year: number, monthIndex: number, options: AccountingOptions): number {
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate()
+  const mm = String(monthIndex + 1).padStart(2, '0')
+  let total = 0
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = `${year}-${mm}-${String(day).padStart(2, '0')}`
+    total += vacationDayCost(key, options)
+  }
+  return total
+}
+
+/**
+ * Returns the working-day count for each of the 12 months plus the annual total.
+ */
+export function countAnnualWorkDays(year: number, options: AccountingOptions): { total: number; byMonth: number[] } {
+  const byMonth: number[] = []
+  let total = 0
+  for (let m = 0; m < 12; m++) {
+    const count = countWorkDaysInMonth(year, m, options)
+    byMonth.push(count)
+    total += count
+  }
+  return { total, byMonth }
+}

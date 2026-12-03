@@ -189,6 +189,8 @@ export interface SharedPlanOverlay {
   entries: Array<{ date: string; type: EntryType; title?: string | null }>
 }
 
+export type CalendarViewMode = 'grid' | 'company' | 'linear' | 'quarter' | 'timeline'
+
 export interface LocalConfig {
   /** Home country (ISO 3166-1 alpha-2); defaults to DE. */
   country?: string
@@ -198,6 +200,10 @@ export interface LocalConfig {
   /** Subdivision or regional group codes of the home country. */
   compareSubdivisions?: string[]
   selectedCountries?: string[]
+  /** Last opened planning year, synced across devices. */
+  lastOpenedYear?: number
+  /** Preferred calendar view mode, synced across devices. */
+  calendarView?: CalendarViewMode
   showPublicHolidays: boolean
   showSchoolHolidays: boolean
   showBridgeDays: boolean
