@@ -71,6 +71,7 @@ export function OutlookSyncCard({
   const [ensureCategories, setEnsureCategories] = useState(true)
   const [categoryColor, setCategoryColor] = useState('preset7')
   const [reminder, setReminder] = useState(false)
+  const [syncNotes, setSyncNotes] = useState(false)
   const [intervalHours, setIntervalHours] = useState<IntervalHours>(6)
   const [dateWindow, setDateWindow] = useState<DateWindowPreset>('default')
   const [flowDisplayName, setFlowDisplayName] = useState('Urlaubsplaner → Outlook Kalender Sync')
@@ -108,6 +109,11 @@ export function OutlookSyncCard({
     params.set('ensureCategories', ensureCategories ? '1' : '0')
     if (ensureCategories) params.set('categoryColor', categoryColor)
     if (reminder) params.set('reminder', '1')
+    params.set('notes', syncNotes ? '1' : '0')
+    params.set('public', '0')
+    params.set('school', '0')
+    params.set('bridge', '0')
+    params.set('shared', '0')
     if (dateWindow === 'future') {
       params.set('pastDays', '0')
       params.set('futureDays', '730')
@@ -116,7 +122,7 @@ export function OutlookSyncCard({
       params.set('futureDays', 'all')
     }
     return `${effectiveBaseUrl}/api/calendar/${activeToken}/feed.rss?${params.toString()}`
-  }, [activeToken, effectiveBaseUrl, ensureCategories, categoryColor, reminder, dateWindow])
+  }, [activeToken, effectiveBaseUrl, ensureCategories, categoryColor, reminder, syncNotes, dateWindow])
 
   async function patchCustomFeed(id: string, patch: Record<string, unknown>) {
     setBusy(true)
@@ -426,7 +432,12 @@ export function OutlookSyncCard({
                 <Switch checked={reminder} onCheckedChange={setReminder} />
               </label>
 
-              <label className="space-y-1">
+              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-1.5">
+                <span>📝 {t('Eigene Notizen mitsynchronisieren', 'Include personal notes in sync')}</span>
+                <Switch checked={syncNotes} onCheckedChange={setSyncNotes} />
+              </label>
+
+              <label className="space-y-1 sm:col-span-2">
                 <span className="font-medium text-foreground block">
                   {t('Flow-Name in Power Automate', 'Flow name in Power Automate')}
                 </span>

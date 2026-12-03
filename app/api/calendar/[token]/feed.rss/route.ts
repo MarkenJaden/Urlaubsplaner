@@ -19,7 +19,14 @@ export async function GET(
   const { token } = await params
   const { searchParams } = new URL(request.url)
 
-  const resolved = await resolveCalendarFeed(token, searchParams, {
+  // Work Outlook primary calendar sync should never import school holidays,
+  // public holidays, bridge-day tips, shared overlays, or notes by accident.
+  const effectiveParams = new URLSearchParams(searchParams)
+  for (const key of ['public', 'school', 'bridge', 'shared', 'notes'] as const) {
+    if (!effectiveParams.has(key)) effectiveParams.set(key, '0')
+  }
+
+  const resolved = await resolveCalendarFeed(token, effectiveParams, {
     busyStatus: 'oof',
     sensitivity: 'normal',
   })

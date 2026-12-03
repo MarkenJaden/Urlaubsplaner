@@ -28,6 +28,7 @@ function extractDescriptions(rss: string): Array<Record<string, unknown>> {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   user.getUserByToken.mockReset()
   user.getCalendarFeedByToken.mockReset()
@@ -84,6 +85,22 @@ describe('Power Automate Outlook sync package (.zip)', () => {
     // Dynamic eventId segments use WDL uriComponent()
     expect(defString).toContain('@{uriComponent(')
     expect(defString).not.toContain('encodeURIComponent')
+
+    // Graph HttpRequest Body parameters must be serialized JSON strings
+    const verifyActions = def.properties.definition.actions.Verify_Feed_Healthy.actions
+    const createCatBody =
+      verifyActions.Condition_Ensure_Categories.actions.Apply_to_each_Category.actions.Condition_Category_Missing.actions.Create_Master_Category.inputs.parameters.Body
+    const createEventBody =
+      verifyActions.Apply_to_each_Desired_Event.actions.Condition_Event_Exists.actions.Create_Outlook_Event.inputs.parameters.Body
+    const updateEventBody =
+      verifyActions.Apply_to_each_Desired_Event.actions.Condition_Event_Exists.else.actions.Condition_Event_Changed.actions.Update_Outlook_Event.inputs.parameters.Body
+
+    expect(typeof createCatBody).toBe('string')
+    expect(createCatBody.startsWith('@{string(')).toBe(true)
+    expect(typeof createEventBody).toBe('string')
+    expect(createEventBody.startsWith('@{string(')).toBe(true)
+    expect(typeof updateEventBody).toBe('string')
+    expect(updateEventBody.startsWith('@{string(')).toBe(true)
   })
 })
 
@@ -220,5 +237,72 @@ describe('Outlook sync RSS feed builder and route', () => {
     expect(items[0].categories).toEqual(['Abwesend', 'TeamKalender'])
     expect((items[1] as { eventPayload: { isReminderOn: boolean; subject: string } }).eventPayload.isReminderOn).toBe(true)
     expect((items[1] as { eventPayload: { subject: string } }).eventPayload.subject).toBe('Urlaub')
+  })
+
+  it('excludes school holidays, public holidays, bridge days, shared overlays, and notes from RSS sync by default', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-01T12:00:00Z'))
+    const fetchSpy = vi.fn(async () => new Response('down', { status: 503 }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    user.getUserByToken.mockResolvedValue({
+      id: 'user-99',
+      name: 'Anna',
+      preferences: {
+        country: 'DE',
+        subdivision: 'DE-BY',
+        feedIncludePublicHolidays: true,
+        feedIncludeSchoolHolidays: true,
+        feedIncludeBridgeDays: true,
+        feedIncludeSharedOverlays: true,
+        feedIncludeNotes: true,
+        sharedOverlays: [
+          {
+            id: 'ov-1',
+            label: 'Partner',
+            color: '#ec4899',
+            enabled: true,
+            permission: 'view',
+            entries: [{ date: '2026-08-12', type: 'vacation', title: 'Partnerurlaub' }],
+          },
+        ],
+      },
+      vacations: [
+        {
+          id: 'v1',
+          userId: 'user-99',
+          date: new Date('2026-08-10T00:00:00Z'),
+          type: 'vacation',
+          title: 'Mein Urlaub',
+          year: 2026,
+          createdAt: new Date('2026-06-01T00:00:00Z'),
+          updatedAt: new Date('2026-06-01T00:00:00Z'),
+        },
+        {
+          id: 'n1',
+          userId: 'user-99',
+          date: new Date('2026-08-11T00:00:00Z'),
+          type: 'note',
+          title: 'Zahnarzt',
+          year: 2026,
+          createdAt: new Date('2026-06-01T00:00:00Z'),
+          updatedAt: new Date('2026-06-01T00:00:00Z'),
+        },
+      ],
+    })
+
+    const res = await getRss(
+      new Request(`http://localhost/api/calendar/${token}/feed.rss`),
+      { params: Promise.resolve({ token }) },
+    )
+    expect(res.status).toBe(200)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    const xml = await res.text()
+    const items = extractDescriptions(xml)
+    expect(items).toHaveLength(2) // config + 1 own vacation
+    expect((items[1] as { eventPayload: { subject: string; showAs: string } }).eventPayload.subject).toBe('Urlaub: Mein Urlaub')
+    expect((items[1] as { eventPayload: { showAs: string } }).eventPayload.showAs).toBe('oof')
+    expect(xml).not.toContain('Partner')
+    expect(xml).not.toContain('Zahnarzt')
   })
 })
