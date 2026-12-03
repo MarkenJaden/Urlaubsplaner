@@ -11,9 +11,11 @@ import { CalendarDays, Copy, Check, ExternalLink, RefreshCw, ShieldCheck, Downlo
 import { useProfile, useUpdatePreferences } from '@/hooks/use-profile'
 import { CalendarFeedsList } from '@/components/calendar/calendar-feeds-list'
 import { CalendarFeedOptions } from '@/components/calendar/calendar-feed-options'
+import { OutlookSyncCard } from '@/components/calendar/outlook-sync-card'
+import { CategoryTagsInput } from '@/components/calendar/category-tags-input'
 import { createCalendar, sharedOverlayEvents } from '@/lib/calendar'
 import { downloadFile } from '@/lib/export'
-import type { SharedPlanOverlay, UserPreferences, UserProfile, VacationEntry } from '@/types'
+import type { CalendarBusyStatus, SharedPlanOverlay, UserPreferences, UserProfile, VacationEntry } from '@/types'
 
 interface SubscribeDialogProps {
   open: boolean
@@ -49,9 +51,12 @@ export function SubscribeDialog({
   // Guest filter states for ICS export
   const [guestVacations, setGuestVacations] = useState(true)
   const [guestGleittage, setGuestGleittage] = useState(true)
+  const [guestSpecial, setGuestSpecial] = useState(true)
   const [guestNotes, setGuestNotes] = useState(false)
   const [guestNoteTitles, setGuestNoteTitles] = useState(true)
   const [guestSharedOverlays, setGuestSharedOverlays] = useState(false)
+  const [guestCategories, setGuestCategories] = useState<string[]>([])
+  const [guestBusyStatus, setGuestBusyStatus] = useState<CalendarBusyStatus | ''>('oof')
 
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -109,6 +114,7 @@ export function SubscribeDialog({
       .filter(e => {
         if (e.type === 'vacation') return guestVacations
         if (e.type === 'gleittag') return guestGleittage
+        if (e.type === 'special') return guestSpecial
         if (e.type === 'note') return guestNotes
         return true
       })
@@ -121,7 +127,14 @@ export function SubscribeDialog({
           .filter(o => o.enabled !== false)
           .flatMap(o => sharedOverlayEvents('guest', o))
       : []
-    downloadFile(createCalendar([...filtered, ...overlayCalEntries]), `urlaubsplaner-${year}.ics`, 'text/calendar')
+    downloadFile(
+      createCalendar([...filtered, ...overlayCalEntries], {
+        categories: guestCategories,
+        busyStatus: guestBusyStatus || null,
+      }),
+      `urlaubsplaner-${year}.ics`,
+      'text/calendar',
+    )
   }
 
   return (
@@ -224,6 +237,15 @@ export function SubscribeDialog({
               </Button>
             </div>
 
+            {/* Outlook Primary Calendar Sync (Power Automate Standard) */}
+            <OutlookSyncCard
+              calendarToken={token}
+              prefs={prefs}
+              feeds={customFeeds}
+              origin={origin}
+              onUpdateMainPrefs={patch => updatePrefs.mutate(patch)}
+            />
+
             {/* Multiple Calendar Feeds Section */}
             <CalendarFeedsList
               feeds={customFeeds}
@@ -271,10 +293,14 @@ export function SubscribeDialog({
                   <Switch checked={guestGleittage} onCheckedChange={setGuestGleittage} />
                 </label>
                 <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
+                  <span>✨ {t('Sonderurlaub', 'Special leave')}</span>
+                  <Switch checked={guestSpecial} onCheckedChange={setGuestSpecial} />
+                </label>
+                <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
                   <span>📝 {t('Notizen', 'Notes')}</span>
                   <Switch checked={guestNotes} onCheckedChange={setGuestNotes} />
                 </label>
-                <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5">
+                <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 col-span-2">
                   <span>🔒 {t('Notiz-Texte', 'Note texts')}</span>
                   <Switch checked={guestNoteTitles} disabled={!guestNotes} onCheckedChange={setGuestNoteTitles} />
                 </label>
@@ -284,6 +310,29 @@ export function SubscribeDialog({
                     <Switch checked={guestSharedOverlays} onCheckedChange={setGuestSharedOverlays} />
                   </label>
                 )}
+              </div>
+              <div className="space-y-2 pt-1 text-xs">
+                <div>
+                  <span className="font-medium text-foreground block mb-1">
+                    {t('Kategorien im .ics-Export (optional)', 'Categories in .ics export (optional)')}
+                  </span>
+                  <CategoryTagsInput value={guestCategories} onChange={setGuestCategories} compact />
+                </div>
+                <label className="block space-y-1">
+                  <span className="font-medium text-foreground block">
+                    {t('Status in Outlook', 'Outlook availability')}
+                  </span>
+                  <select
+                    value={guestBusyStatus}
+                    onChange={e => setGuestBusyStatus((e.target.value as CalendarBusyStatus) || '')}
+                    className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
+                  >
+                    <option value="">{t('Standard', 'Default')}</option>
+                    <option value="oof">{t('Abwesend (Out of Office)', 'Out of Office')}</option>
+                    <option value="busy">{t('Beschäftigt', 'Busy')}</option>
+                    <option value="free">{t('Frei', 'Free')}</option>
+                  </select>
+                </label>
               </div>
               <Button variant="secondary" onClick={handleGuestDownloadICS} className="w-full mt-2">
                 <Download className="h-4 w-4" /> {t(`ICS-Kalenderdatei für ${year} herunterladen`, `Download ICS calendar file for ${year}`)}

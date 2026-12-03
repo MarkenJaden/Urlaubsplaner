@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useLanguage } from '@/components/i18n/language-provider'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { FeedEventMetadataFields } from '@/components/calendar/feed-event-metadata-fields'
 import {
   Plus,
   Copy,
@@ -16,7 +17,13 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react'
-import type { CalendarFeedSubscription, SharedPlanOverlay, UserProfile } from '@/types'
+import type {
+  CalendarBusyStatus,
+  CalendarFeedSubscription,
+  CalendarSensitivity,
+  SharedPlanOverlay,
+  UserProfile,
+} from '@/types'
 
 interface CalendarFeedsListProps {
   feeds: CalendarFeedSubscription[]
@@ -26,7 +33,45 @@ interface CalendarFeedsListProps {
   regionLabel: string
 }
 
-const PRESETS = [
+interface FeedPreset {
+  deLabel: string
+  enLabel: string
+  deName: string
+  enName: string
+  includeVacations: boolean
+  includeGleittage: boolean
+  includeSpecial?: boolean
+  includeNotes: boolean
+  includeNoteTitles: boolean
+  includeVacationTitles?: boolean
+  customSummary?: string | null
+  categories?: string[]
+  busyStatus?: CalendarBusyStatus | null
+  sensitivity?: CalendarSensitivity | null
+  includePublicHolidays: boolean
+  includeSchoolHolidays: boolean
+  includeBridgeDays: boolean
+}
+
+const PRESETS: FeedPreset[] = [
+  {
+    deLabel: '💼 Arbeits-Outlook / Gruppenkalender',
+    enLabel: '💼 Work Outlook / Team Calendar',
+    deName: 'Arbeits-Outlook',
+    enName: 'Work Outlook',
+    includeVacations: true,
+    includeGleittage: true,
+    includeSpecial: true,
+    includeNotes: false,
+    includeNoteTitles: false,
+    includeVacationTitles: false,
+    categories: [],
+    busyStatus: 'oof',
+    sensitivity: 'normal',
+    includePublicHolidays: false,
+    includeSchoolHolidays: false,
+    includeBridgeDays: false,
+  },
   {
     deLabel: '🌴 Nur Urlaub & Gleittage',
     enLabel: '🌴 Vacation & flex days only',
@@ -34,6 +79,7 @@ const PRESETS = [
     enName: 'Vacation & flex days',
     includeVacations: true,
     includeGleittage: true,
+    includeSpecial: true,
     includeNotes: false,
     includeNoteTitles: false,
     includePublicHolidays: false,
@@ -47,6 +93,7 @@ const PRESETS = [
     enName: 'School & public holidays',
     includeVacations: false,
     includeGleittage: false,
+    includeSpecial: false,
     includeNotes: false,
     includeNoteTitles: false,
     includePublicHolidays: true,
@@ -60,6 +107,7 @@ const PRESETS = [
     enName: 'Absences (Office)',
     includeVacations: true,
     includeGleittage: true,
+    includeSpecial: true,
     includeNotes: false,
     includeNoteTitles: false,
     includePublicHolidays: true,
@@ -73,13 +121,14 @@ const PRESETS = [
     enName: 'Notes & bridge days',
     includeVacations: false,
     includeGleittage: false,
+    includeSpecial: false,
     includeNotes: true,
     includeNoteTitles: true,
     includePublicHolidays: false,
     includeSchoolHolidays: false,
     includeBridgeDays: true,
   },
-] as const
+]
 
 export function CalendarFeedsList({
   feeds,
@@ -105,8 +154,14 @@ export function CalendarFeedsList({
     name: string
     includeVacations: boolean
     includeGleittage: boolean
+    includeSpecial?: boolean
     includeNotes: boolean
     includeNoteTitles: boolean
+    includeVacationTitles?: boolean
+    customSummary?: string | null
+    categories?: string[]
+    busyStatus?: CalendarBusyStatus | null
+    sensitivity?: CalendarSensitivity | null
     includePublicHolidays: boolean
     includeSchoolHolidays: boolean
     includeBridgeDays: boolean
@@ -122,8 +177,14 @@ export function CalendarFeedsList({
             name: preset.name,
             includeVacations: preset.includeVacations,
             includeGleittage: preset.includeGleittage,
+            includeSpecial: preset.includeSpecial ?? true,
             includeNotes: preset.includeNotes,
             includeNoteTitles: preset.includeNoteTitles,
+            includeVacationTitles: preset.includeVacationTitles ?? true,
+            ...(preset.customSummary !== undefined ? { customSummary: preset.customSummary } : {}),
+            ...(preset.categories !== undefined ? { categories: preset.categories } : {}),
+            ...(preset.busyStatus !== undefined ? { busyStatus: preset.busyStatus } : {}),
+            ...(preset.sensitivity !== undefined ? { sensitivity: preset.sensitivity } : {}),
             includePublicHolidays: preset.includePublicHolidays,
             includeSchoolHolidays: preset.includeSchoolHolidays,
             includeBridgeDays: preset.includeBridgeDays,
@@ -327,11 +388,15 @@ export function CalendarFeedsList({
             const activeTags: string[] = []
             if (feed.includeVacations) activeTags.push(t('🌴 Urlaub', '🌴 Vacation'))
             if (feed.includeGleittage) activeTags.push(t('⏰ Gleittag', '⏰ Flex day'))
+            if (feed.includeSpecial !== false) activeTags.push(t('✨ Sonderurlaub', '✨ Special'))
             if (feed.includeNotes) activeTags.push(t('📝 Notizen', '📝 Notes'))
             if (feed.includePublicHolidays) activeTags.push(t('🎉 Feiertage', '🎉 Holidays'))
             if (feed.includeSchoolHolidays) activeTags.push(t('🏫 Ferien', '🏫 School holidays'))
             if (feed.includeBridgeDays) activeTags.push(t('🌉 Brückentage', '🌉 Bridge days'))
             if (feed.includeSharedOverlays) activeTags.push(t('🤝 Geteilte Pläne', '🤝 Shared plans'))
+            if (Array.isArray(feed.categories) && feed.categories.length > 0) {
+              activeTags.push(`🏷️ ${feed.categories.join(', ')}`)
+            }
 
             return (
               <div key={feed.id} className="rounded-xl border bg-background/70 p-3 space-y-3">
@@ -406,6 +471,13 @@ export function CalendarFeedsList({
                         />
                       </label>
                       <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
+                        <span>✨ {t('Sonderurlaub / Frei', 'Special leave')}</span>
+                        <Switch
+                          checked={feed.includeSpecial ?? true}
+                          onCheckedChange={checked => void updateFeed(feed.id, { includeSpecial: checked })}
+                        />
+                      </label>
+                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
                         <span>📝 {t('Meine Notizen', 'My notes')}</span>
                         <Switch
                           checked={feed.includeNotes}
@@ -436,7 +508,7 @@ export function CalendarFeedsList({
                           onCheckedChange={checked => void updateFeed(feed.id, { includeSchoolHolidays: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1 sm:col-span-2">
+                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
                         <span>🌉 {t('Brückentag-Empfehlungen', 'Bridge day recommendations')}</span>
                         <Switch
                           checked={feed.includeBridgeDays}
@@ -452,6 +524,22 @@ export function CalendarFeedsList({
                           onCheckedChange={checked => void updateFeed(feed.id, { includeSharedOverlays: checked })}
                         />
                       </label>
+                    </div>
+
+                    <div className="rounded-md border bg-card/70 p-2.5">
+                      <FeedEventMetadataFields
+                        categories={Array.isArray(feed.categories) ? feed.categories : []}
+                        busyStatus={feed.busyStatus}
+                        sensitivity={feed.sensitivity}
+                        includeVacationTitles={feed.includeVacationTitles ?? true}
+                        customSummary={feed.customSummary}
+                        onCategoriesChange={next => void updateFeed(feed.id, { categories: next })}
+                        onBusyStatusChange={next => void updateFeed(feed.id, { busyStatus: next })}
+                        onSensitivityChange={next => void updateFeed(feed.id, { sensitivity: next })}
+                        onIncludeVacationTitlesChange={next => void updateFeed(feed.id, { includeVacationTitles: next })}
+                        onCustomSummaryChange={next => void updateFeed(feed.id, { customSummary: next })}
+                        compact
+                      />
                     </div>
 
                     {feed.includeSharedOverlays && sharedOverlays.length > 0 && (

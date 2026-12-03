@@ -1,5 +1,8 @@
 export type EntryType = 'vacation' | 'gleittag' | 'special' | 'note'
 
+export type CalendarBusyStatus = 'oof' | 'busy' | 'free' | 'tentative' | 'workingElsewhere'
+export type CalendarSensitivity = 'normal' | 'private'
+
 export interface VacationEntry {
   id: string
   userId: string
@@ -17,8 +20,14 @@ export interface CalendarFeedSubscription {
   token: string
   includeVacations: boolean
   includeGleittage: boolean
+  includeSpecial?: boolean
   includeNotes: boolean
   includeNoteTitles: boolean
+  includeVacationTitles?: boolean
+  customSummary?: string | null
+  categories?: string[] | null
+  busyStatus?: CalendarBusyStatus | null
+  sensitivity?: CalendarSensitivity | null
   includePublicHolidays: boolean
   includeSchoolHolidays: boolean
   includeBridgeDays: boolean
@@ -111,10 +120,16 @@ export interface UserProfile {
 export interface UserPreferences extends Partial<Omit<LocalConfig, 'entries'>> {
   feedIncludeVacations?: boolean
   feedIncludeGleittage?: boolean
+  feedIncludeSpecial?: boolean
   feedIncludePublicHolidays?: boolean
   feedIncludeSchoolHolidays?: boolean
   feedIncludeNotes?: boolean
   feedIncludeNoteTitles?: boolean
+  feedIncludeVacationTitles?: boolean
+  feedCustomSummary?: string
+  feedCategories?: string[]
+  feedBusyStatus?: CalendarBusyStatus
+  feedSensitivity?: CalendarSensitivity
   feedIncludeBridgeDays?: boolean
   feedIncludeSharedOverlays?: boolean
   feedSharedOverlayIds?: string[]

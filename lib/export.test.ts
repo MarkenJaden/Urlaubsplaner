@@ -125,6 +125,17 @@ describe('exportToICS', () => {
     expect(ics).toContain('END:VCALENDAR')
     expect(ics).not.toContain('BEGIN:VEVENT')
   })
+
+  it('forwards custom categories and busy status to ICS export', () => {
+    const ics = exportToICS([mkEntry('2026-05-15', 'vacation', 'Strand')], {
+      categories: ['Freizeit', 'Urlaub'],
+      busyStatus: 'oof',
+      includeVacationTitles: false,
+    })
+    expect(ics).toContain('CATEGORIES:Freizeit,Urlaub')
+    expect(ics).toContain('X-MICROSOFT-CDO-BUSYSTATUS:OOF')
+    expect(ics).not.toContain('Strand')
+  })
 })
 
 describe('parseImportFile', () => {

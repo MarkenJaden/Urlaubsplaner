@@ -1,7 +1,7 @@
 import type { VacationEntry, EntryType } from '@/types'
 import { format, parseISO, getISOWeek, differenceInCalendarDays } from 'date-fns'
 import { de } from 'date-fns/locale'
-import { createCalendar } from './calendar'
+import { createCalendar, type CalendarOptions } from './calendar'
 import { formatDays, isOffDayKey } from './vacation-accounting'
 
 const TYPE_LABELS: Record<string, string> = {
@@ -361,7 +361,7 @@ export function exportToJSON(entries: VacationEntry[], preferences: Record<strin
 
 export function exportToICS(
   entries: VacationEntry[],
-  options?: { workDays?: number[]; holidayDates?: Iterable<string> }
+  options?: CalendarOptions
 ): string {
   return createCalendar(entries, options)
 }

@@ -17,7 +17,7 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
-import type { EntryType, VacationEntry, LocalConfig } from '@/types'
+import type { CalendarBusyStatus, CalendarSensitivity, EntryType, VacationEntry, LocalConfig } from '@/types'
 import {
   exportToCSV, downloadFile,
   exportToJSON, exportToICS, parseImportFile,
@@ -109,7 +109,35 @@ export function Toolbar({
 
   const handleExportICS = () => {
     const activeWorkDays = workDays ?? localConfig?.workDays ?? (preferences?.workDays as number[] | undefined)
-    downloadFile(exportToICS(entries, { workDays: activeWorkDays, holidayDates }), `urlaubsplaner-${year}.ics`, 'text/calendar')
+    const feedCategories = Array.isArray(preferences?.feedCategories)
+      ? preferences.feedCategories.filter((c): c is string => typeof c === 'string')
+      : undefined
+    const feedBusyStatus = typeof preferences?.feedBusyStatus === 'string'
+      ? (preferences.feedBusyStatus as CalendarBusyStatus)
+      : undefined
+    const feedSensitivity = typeof preferences?.feedSensitivity === 'string'
+      ? (preferences.feedSensitivity as CalendarSensitivity)
+      : undefined
+    const feedIncludeVacationTitles = typeof preferences?.feedIncludeVacationTitles === 'boolean'
+      ? preferences.feedIncludeVacationTitles
+      : undefined
+    const feedCustomSummary = typeof preferences?.feedCustomSummary === 'string'
+      ? preferences.feedCustomSummary
+      : undefined
+
+    downloadFile(
+      exportToICS(entries, {
+        workDays: activeWorkDays,
+        holidayDates,
+        categories: feedCategories,
+        busyStatus: feedBusyStatus,
+        sensitivity: feedSensitivity,
+        includeVacationTitles: feedIncludeVacationTitles,
+        customSummary: feedCustomSummary,
+      }),
+      `urlaubsplaner-${year}.ics`,
+      'text/calendar',
+    )
   }
 
   const handleExportConfig = () => {

@@ -1,11 +1,72 @@
-import type { ApprovalSheetConfig, CalendarViewMode, EntryType, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
+import type { ApprovalSheetConfig, CalendarBusyStatus, CalendarSensitivity, CalendarViewMode, EntryType, PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
 import { DEFAULT_COUNTRY, isCountryCode, isRegionCode } from './holiday-regions'
 import { isValidLanguage } from './i18n'
 
 export const VALID_CALENDAR_VIEWS = new Set<CalendarViewMode>(['grid', 'company', 'linear', 'quarter', 'timeline'])
+export const VALID_BUSY_STATUSES = new Set<CalendarBusyStatus>(['oof', 'busy', 'free', 'tentative', 'workingElsewhere'])
+export const VALID_SENSITIVITIES = new Set<CalendarSensitivity>(['normal', 'private'])
 
 export function isValidCalendarView(value: unknown): value is CalendarViewMode {
   return typeof value === 'string' && VALID_CALENDAR_VIEWS.has(value as CalendarViewMode)
+}
+
+export function isValidBusyStatus(value: unknown): value is CalendarBusyStatus {
+  return typeof value === 'string' && VALID_BUSY_STATUSES.has(value as CalendarBusyStatus)
+}
+
+export function isValidSensitivity(value: unknown): value is CalendarSensitivity {
+  return typeof value === 'string' && VALID_SENSITIVITIES.has(value as CalendarSensitivity)
+}
+
+export function parseCalendarCategories(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > 15) return null
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== 'string') return null
+    const cleaned = item.replace(/[\u0000-\u001F\u007F]/g, '').trim()
+    if (!cleaned || cleaned.length > 60) return null
+    if (!seen.has(cleaned)) {
+      seen.add(cleaned)
+      result.push(cleaned)
+    }
+  }
+  return result
+}
+
+export function parseCustomSummary(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim()
+  if (cleaned.length > 80) return null
+  return cleaned
+}
+
+export function serializeCalendarFeed<
+  T extends {
+    sharedOverlayIds?: unknown
+    categories?: unknown
+    busyStatus?: unknown
+    sensitivity?: unknown
+    customSummary?: unknown
+    createdAt: Date | string
+    updatedAt: Date | string
+  },
+>(feed: T) {
+  return {
+    ...feed,
+    sharedOverlayIds: Array.isArray(feed.sharedOverlayIds)
+      ? feed.sharedOverlayIds.filter((id): id is string => typeof id === 'string')
+      : null,
+    categories: parseCalendarCategories(feed.categories),
+    busyStatus: isValidBusyStatus(feed.busyStatus) ? feed.busyStatus : null,
+    sensitivity: isValidSensitivity(feed.sensitivity) ? feed.sensitivity : null,
+    customSummary:
+      typeof feed.customSummary === 'string' && feed.customSummary.trim()
+        ? feed.customSummary.trim()
+        : null,
+    createdAt: feed.createdAt instanceof Date ? feed.createdAt.toISOString() : feed.createdAt,
+    updatedAt: feed.updatedAt instanceof Date ? feed.updatedAt.toISOString() : feed.updatedAt,
+  }
 }
 
 export function isValidCalendarYear(value: unknown): value is number {
@@ -23,15 +84,24 @@ const booleanKeys = new Set([
   'carryoverExpiresMarch31',
   'feedIncludeVacations',
   'feedIncludeGleittage',
+  'feedIncludeSpecial',
   'feedIncludePublicHolidays',
   'feedIncludeSchoolHolidays',
   'feedIncludeNotes',
   'feedIncludeNoteTitles',
+  'feedIncludeVacationTitles',
   'feedIncludeBridgeDays',
   'feedIncludeSharedOverlays',
 ])
-// Location values that a patch may clear with null (e.g. after a country change).
-const clearableKeys = new Set(['subdivision', 'holidayGroup'])
+// Values that a patch may clear with null (e.g. after a country change or resetting feed metadata).
+const clearableKeys = new Set([
+  'subdivision',
+  'holidayGroup',
+  'feedCustomSummary',
+  'feedBusyStatus',
+  'feedSensitivity',
+  'feedCategories',
+])
 
 function validBudget(value: unknown, max = 366): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max
@@ -222,6 +292,24 @@ export function parsePreferences(input: unknown): PreferencesPatch | null {
       if (!Array.isArray(value) || value.length > 25 || value.some(id => typeof id !== 'string' || !id.trim() || id.length > 120)) return null
       result[key] = [...new Set(value.map(id => id.trim()))]
       continue
+    }
+    else if (key === 'feedCategories') {
+      const parsed = parseCalendarCategories(value)
+      if (!parsed) return null
+      result[key] = parsed
+      continue
+    }
+    else if (key === 'feedCustomSummary') {
+      const parsed = parseCustomSummary(value)
+      if (parsed === null) return null
+      result[key] = parsed === '' ? null : parsed
+      continue
+    }
+    else if (key === 'feedBusyStatus') {
+      if (!isValidBusyStatus(value)) return null
+    }
+    else if (key === 'feedSensitivity') {
+      if (!isValidSensitivity(value)) return null
     }
     else if (key === 'compareSubdivisions') {
       if (!Array.isArray(value) || value.length > 100 || value.some(code => !isRegionCode(code))) return null

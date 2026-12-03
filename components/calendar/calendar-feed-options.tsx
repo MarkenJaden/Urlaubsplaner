@@ -1,7 +1,10 @@
 'use client'
 
+import { useState } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useLanguage } from '@/components/i18n/language-provider'
 import { Switch } from '@/components/ui/switch'
+import { FeedEventMetadataFields } from '@/components/calendar/feed-event-metadata-fields'
 import type { PreferencesPatch, SharedPlanOverlay, UserPreferences } from '@/types'
 
 interface CalendarFeedOptionsProps {
@@ -22,10 +25,21 @@ export function CalendarFeedOptions({
   compact = false,
 }: CalendarFeedOptionsProps) {
   const { t } = useLanguage()
+  const [showAdvanced, setShowAdvanced] = useState(
+    Boolean(
+      (prefs.feedCategories && prefs.feedCategories.length > 0) ||
+        prefs.feedBusyStatus ||
+        prefs.feedSensitivity ||
+        prefs.feedCustomSummary ||
+        prefs.feedIncludeVacationTitles === false,
+    ),
+  )
   const includeVacations = prefs.feedIncludeVacations ?? true
   const includeGleittage = prefs.feedIncludeGleittage ?? true
+  const includeSpecial = prefs.feedIncludeSpecial ?? true
   const includeNotes = Boolean(prefs.feedIncludeNotes)
   const includeNoteTitles = prefs.feedIncludeNoteTitles ?? true
+  const includeVacationTitles = prefs.feedIncludeVacationTitles ?? true
   const includePublic = Boolean(prefs.feedIncludePublicHolidays)
   const includeSchool = Boolean(prefs.feedIncludeSchoolHolidays)
   const includeBridge = Boolean(prefs.feedIncludeBridgeDays)
@@ -51,6 +65,13 @@ export function CalendarFeedOptions({
           <Switch
             checked={includeGleittage}
             onCheckedChange={checked => onUpdate({ feedIncludeGleittage: checked })}
+          />
+        </label>
+        <label className={itemClass}>
+          <span>✨ {t('Sonderurlaub / Frei', 'Special leave')}</span>
+          <Switch
+            checked={includeSpecial}
+            onCheckedChange={checked => onUpdate({ feedIncludeSpecial: checked })}
           />
         </label>
         <label className={itemClass}>
@@ -84,7 +105,7 @@ export function CalendarFeedOptions({
             onCheckedChange={checked => onUpdate({ feedIncludeSchoolHolidays: checked })}
           />
         </label>
-        <label className={`${itemClass} sm:col-span-2`}>
+        <label className={`${itemClass}`}>
           <span>🌉 {t('Brückentag-Empfehlungen', 'Bridge day recommendations')} ({regionLabel})</span>
           <Switch
             checked={includeBridge}
@@ -100,6 +121,44 @@ export function CalendarFeedOptions({
             onCheckedChange={checked => onUpdate({ feedIncludeSharedOverlays: checked })}
           />
         </label>
+      </div>
+
+      <div className="rounded-md border bg-background/60">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced(v => !v)}
+          className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40"
+        >
+          <span>
+            {t(
+              'Erweiterte Termin-Optionen (Kategorien, Status & Datenschutz)',
+              'Advanced event options (categories, status & privacy)',
+            )}
+            {(prefs.feedCategories?.length ?? 0) > 0 && (
+              <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                ({prefs.feedCategories!.join(', ')})
+              </span>
+            )}
+          </span>
+          {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </button>
+        {showAdvanced && (
+          <div className="border-t p-3">
+            <FeedEventMetadataFields
+              categories={prefs.feedCategories ?? []}
+              busyStatus={prefs.feedBusyStatus}
+              sensitivity={prefs.feedSensitivity}
+              includeVacationTitles={includeVacationTitles}
+              customSummary={prefs.feedCustomSummary}
+              onCategoriesChange={next => onUpdate({ feedCategories: next })}
+              onBusyStatusChange={next => onUpdate({ feedBusyStatus: next })}
+              onSensitivityChange={next => onUpdate({ feedSensitivity: next })}
+              onIncludeVacationTitlesChange={next => onUpdate({ feedIncludeVacationTitles: next })}
+              onCustomSummaryChange={next => onUpdate({ feedCustomSummary: next })}
+              compact={compact}
+            />
+          </div>
+        )}
       </div>
 
       {includeSharedOverlays && sharedOverlays.length > 0 && (

@@ -5,6 +5,7 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { getPublicOAuthStatus } from '@/lib/admin'
+import { serializeCalendarFeed } from '@/lib/preferences'
 import { SettingsClient } from '@/components/settings/settings-client'
 
 export const metadata: Metadata = {
@@ -56,14 +57,7 @@ export default async function SettingsPage() {
       googleOAuthEnabled={oauthStatus.googleEnabled}
       githubOAuthEnabled={oauthStatus.githubEnabled}
       calendarToken={user.calendarToken}
-      initialFeeds={user.calendarFeeds.map(f => ({
-        ...f,
-        sharedOverlayIds: Array.isArray(f.sharedOverlayIds)
-          ? f.sharedOverlayIds.filter((id): id is string => typeof id === 'string')
-          : null,
-        createdAt: f.createdAt.toISOString(),
-        updatedAt: f.updatedAt.toISOString(),
-      }))}
+      initialFeeds={user.calendarFeeds.map(serializeCalendarFeed)}
       preferences={user.preferences as Record<string, unknown>}
     />
   )

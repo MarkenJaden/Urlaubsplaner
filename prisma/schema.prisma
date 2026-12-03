@@ -62,8 +62,14 @@ model CalendarFeed {
   token                 String   @unique @default(cuid())
   includeVacations      Boolean  @default(true)
   includeGleittage      Boolean  @default(true)
+  includeSpecial        Boolean  @default(true)
   includeNotes          Boolean  @default(false)
   includeNoteTitles     Boolean  @default(true)
+  includeVacationTitles Boolean  @default(true)
+  customSummary         String?
+  categories            Json?
+  busyStatus            String?
+  sensitivity           String?
   includePublicHolidays Boolean  @default(false)
   includeSchoolHolidays Boolean  @default(false)
   includeBridgeDays     Boolean  @default(false)

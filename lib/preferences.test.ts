@@ -127,4 +127,36 @@ describe('Gleitzeit preferences', () => {
     expect(parsePreferences({ language: 'en' })).toEqual({ language: 'en' })
     expect(parsePreferences({ language: 'fr' })).toBeNull()
   })
+
+  it('validates and clears feed category, busy status, sensitivity, and custom summary preferences', () => {
+    expect(parsePreferences({
+      feedIncludeSpecial: false,
+      feedIncludeVacationTitles: false,
+      feedCategories: [' Urlaub ', 'Holiday', 'Urlaub', 'Team\u0007Off'],
+      feedBusyStatus: 'oof',
+      feedSensitivity: 'normal',
+      feedCustomSummary: ' Abwesend ',
+    })).toEqual({
+      feedIncludeSpecial: false,
+      feedIncludeVacationTitles: false,
+      feedCategories: ['Urlaub', 'Holiday', 'TeamOff'],
+      feedBusyStatus: 'oof',
+      feedSensitivity: 'normal',
+      feedCustomSummary: 'Abwesend',
+    })
+
+    expect(parsePreferences({ feedCategories: [] })).toEqual({ feedCategories: [] })
+    expect(parsePreferences({ feedCategories: [''] })).toBeNull()
+    expect(parsePreferences({ feedCategories: ['x'.repeat(61)] })).toBeNull()
+    expect(parsePreferences({ feedCategories: Array.from({ length: 16 }, (_, i) => `Cat${i}`) })).toBeNull()
+    expect(parsePreferences({ feedBusyStatus: 'outOfOffice' })).toBeNull()
+    expect(parsePreferences({ feedSensitivity: 'confidential' })).toBeNull()
+    expect(parsePreferences({ feedCustomSummary: 'x'.repeat(81) })).toBeNull()
+    expect(parsePreferences({ feedCustomSummary: '   ' })).toEqual({ feedCustomSummary: null })
+
+    expect(mergePreferences(
+      { feedCategories: ['Urlaub'], feedBusyStatus: 'oof', feedSensitivity: 'private', feedCustomSummary: 'Frei' },
+      { feedCategories: null, feedBusyStatus: null, feedSensitivity: null, feedCustomSummary: null },
+    )).toEqual({})
+  })
 })

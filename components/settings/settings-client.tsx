@@ -7,6 +7,7 @@ import { Header } from '@/components/layout/header'
 import { AccountPanel } from '@/components/account/account-panel'
 import { CalendarFeedsList } from '@/components/calendar/calendar-feeds-list'
 import { CalendarFeedOptions } from '@/components/calendar/calendar-feed-options'
+import { OutlookSyncCard } from '@/components/calendar/outlook-sync-card'
 import { Button } from '@/components/ui/button'
 import { LocationFields } from '@/components/calendar/location-fields'
 import { useCountries } from '@/hooks/use-holidays'
@@ -238,6 +239,14 @@ export function SettingsClient({
         </div>
         <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 shrink-0" /> {t('Wer diesen Link kennt, kann die freigegebenen Kalenderdaten lesen. Gib ihn nur in deinen Kalender-Apps ein.', 'Anyone with this link can view your shared calendar events. Only paste it into your calendar apps.')}</p>
         <Button variant="ghost" disabled={busy} onClick={rotateToken}><RefreshCw className="h-4 w-4" /> {t('Kalender-Link erneuern', 'Regenerate calendar link')}</Button>
+
+        <OutlookSyncCard
+          calendarToken={profile.data?.calendarToken ?? token}
+          prefs={prefs}
+          feeds={feeds}
+          origin={origin}
+          onUpdateMainPrefs={patch => updatePrefs.mutate(patch)}
+        />
 
         <CalendarFeedsList
           feeds={feeds}

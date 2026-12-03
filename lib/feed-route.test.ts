@@ -180,4 +180,56 @@ describe('calendar subscription feed', () => {
     expect(ics).toContain('SUMMARY:Freundin: Urlaub')
     expect(ics).not.toContain('Kollege')
   })
+  it('applies custom feed categories, busyStatus, sensitivity, special leave filter, and title privacy', async () => {
+    user.getUserByToken.mockResolvedValue(null)
+    user.getCalendarFeedByToken.mockResolvedValue({
+      id: 'feed-work',
+      name: 'Work Outlook',
+      token,
+      includeVacations: true,
+      includeGleittage: false,
+      includeSpecial: false,
+      includeNotes: false,
+      includeNoteTitles: false,
+      includeVacationTitles: false,
+      customSummary: 'Abwesend',
+      categories: ['Urlaub', 'Holiday'],
+      busyStatus: 'oof',
+      sensitivity: 'normal',
+      includePublicHolidays: false,
+      includeSchoolHolidays: false,
+      includeBridgeDays: false,
+      user: {
+        id: 'user-1',
+        name: 'Jan',
+        preferences: {},
+        vacations: [
+          { id: 'v1', userId: 'user-1', date: new Date('2026-07-06T00:00:00Z'), type: 'vacation', title: 'Privat Mallorca', year: 2026, createdAt: new Date('2026-01-01T10:00:00Z'), updatedAt: new Date('2026-01-02T10:00:00Z') },
+          { id: 's1', userId: 'user-1', date: new Date('2026-08-03T00:00:00Z'), type: 'special', title: 'Umzug', year: 2026, createdAt: new Date('2026-01-01T10:00:00Z'), updatedAt: new Date('2026-01-02T10:00:00Z') },
+        ],
+      },
+    })
+    const response = await call()
+    expect(response.status).toBe(200)
+    const ics = await response.text()
+    expect(ics).toContain('SUMMARY:Abwesend')
+    expect(ics).not.toContain('Privat Mallorca')
+    expect(ics).not.toContain('Umzug')
+    expect(ics).toContain('CATEGORIES:Urlaub,Holiday')
+    expect(ics).toContain('X-MICROSOFT-CDO-BUSYSTATUS:OOF')
+    expect(ics).toContain('CLASS:PUBLIC')
+  })
+  it('supports query overrides for categories, vacationTitles, summary, and special', async () => {
+    user.getUserByToken.mockResolvedValue(stored({
+      feedCategories: ['Urlaub'],
+      feedIncludeVacationTitles: true,
+    }))
+    const response = await GET(
+      new Request(`http://localhost/api/calendar/${token}/feed.ics?categories=TeamOff,Leave&vacationTitles=0&summary=Frei`),
+      { params: Promise.resolve({ token }) },
+    )
+    const ics = await response.text()
+    expect(ics).toContain('CATEGORIES:TeamOff,Leave')
+    expect(ics).toContain('SUMMARY:Frei')
+  })
 })

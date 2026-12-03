@@ -2,7 +2,7 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { getPublicOAuthStatus, isUserAdmin } from '@/lib/admin'
 import { NextResponse } from 'next/server'
-import { mergePreferences, parsePreferences } from '@/lib/preferences'
+import { mergePreferences, parsePreferences, serializeCalendarFeed } from '@/lib/preferences'
 import { jsonError, readJson, validOrigin } from '@/lib/request'
 import { publishPlanUpdate } from '@/lib/realtime-hub'
 import { stripOwnShareOverlays } from '@/lib/user'
@@ -52,7 +52,7 @@ export async function GET() {
       googleOAuthEnabled: oauthStatus.googleEnabled,
       githubOAuthEnabled: oauthStatus.githubEnabled,
       calendarToken: user.calendarToken,
-      calendarFeeds: user.calendarFeeds,
+      calendarFeeds: user.calendarFeeds.map(serializeCalendarFeed),
       preferences: cleaned.preferences,
       isAdmin: isUserAdmin(user),
     },

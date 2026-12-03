@@ -1,7 +1,15 @@
 import { randomBytes } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import {
+  isValidBusyStatus,
+  isValidSensitivity,
+  parseCalendarCategories,
+  parseCustomSummary,
+  serializeCalendarFeed,
+} from '@/lib/preferences'
 import { jsonError, readJson, validOrigin } from '@/lib/request'
 
 export async function GET() {
@@ -12,7 +20,10 @@ export async function GET() {
     where: { userId: session.user.id },
     orderBy: { createdAt: 'asc' },
   })
-  return NextResponse.json({ feeds }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(
+    { feeds: feeds.map(serializeCalendarFeed) },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }
 
 function parseSharedOverlayIds(raw: unknown): string[] | null {
@@ -46,6 +57,32 @@ export async function POST(request: Request) {
   const rawName = typeof body?.name === 'string' ? body.name.trim().slice(0, 60) : ''
   const name = rawName || `Kalender-Abo ${existingCount + 2}`
 
+  let customSummary: string | null = null
+  if (body?.customSummary !== undefined && body?.customSummary !== null) {
+    const parsedSummary = parseCustomSummary(body.customSummary)
+    if (parsedSummary === null) return jsonError('Ungültiger benutzerdefinierter Termintitel.', 400)
+    customSummary = parsedSummary || null
+  }
+
+  let categories: string[] | undefined
+  if (body?.categories !== undefined && body?.categories !== null) {
+    const parsedCats = parseCalendarCategories(body.categories)
+    if (!parsedCats) return jsonError('Ungültige Kategorien (max. 15 Einträge, je max. 60 Zeichen).', 400)
+    categories = parsedCats
+  }
+
+  let busyStatus: string | null = null
+  if (body?.busyStatus !== undefined && body?.busyStatus !== null && body?.busyStatus !== '') {
+    if (!isValidBusyStatus(body.busyStatus)) return jsonError('Ungültiger Verfügbarkeitsstatus.', 400)
+    busyStatus = body.busyStatus
+  }
+
+  let sensitivity: string | null = null
+  if (body?.sensitivity !== undefined && body?.sensitivity !== null && body?.sensitivity !== '') {
+    if (!isValidSensitivity(body.sensitivity)) return jsonError('Ungültige Vertraulichkeit.', 400)
+    sensitivity = body.sensitivity
+  }
+
   const feed = await prisma.calendarFeed.create({
     data: {
       userId: session.user.id,
@@ -53,8 +90,14 @@ export async function POST(request: Request) {
       token: randomBytes(32).toString('base64url'),
       includeVacations: body?.includeVacations !== undefined ? Boolean(body.includeVacations) : true,
       includeGleittage: body?.includeGleittage !== undefined ? Boolean(body.includeGleittage) : true,
+      includeSpecial: body?.includeSpecial !== undefined ? Boolean(body.includeSpecial) : true,
       includeNotes: Boolean(body?.includeNotes),
       includeNoteTitles: body?.includeNoteTitles !== undefined ? Boolean(body.includeNoteTitles) : true,
+      includeVacationTitles: body?.includeVacationTitles !== undefined ? Boolean(body.includeVacationTitles) : true,
+      customSummary,
+      ...(categories !== undefined ? { categories } : {}),
+      busyStatus,
+      sensitivity,
       includePublicHolidays: Boolean(body?.includePublicHolidays),
       includeSchoolHolidays: Boolean(body?.includeSchoolHolidays),
       includeBridgeDays: Boolean(body?.includeBridgeDays),
@@ -64,7 +107,7 @@ export async function POST(request: Request) {
     },
   })
 
-  return NextResponse.json({ feed }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ feed: serializeCalendarFeed(feed) }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function PATCH(request: Request) {
@@ -89,14 +132,50 @@ export async function PATCH(request: Request) {
   }
   if (typeof body.includeVacations === 'boolean') data.includeVacations = body.includeVacations
   if (typeof body.includeGleittage === 'boolean') data.includeGleittage = body.includeGleittage
+  if (typeof body.includeSpecial === 'boolean') data.includeSpecial = body.includeSpecial
   if (typeof body.includeNotes === 'boolean') data.includeNotes = body.includeNotes
   if (typeof body.includeNoteTitles === 'boolean') data.includeNoteTitles = body.includeNoteTitles
+  if (typeof body.includeVacationTitles === 'boolean') data.includeVacationTitles = body.includeVacationTitles
+  if (body.customSummary !== undefined) {
+    if (body.customSummary === null) {
+      data.customSummary = null
+    } else {
+      const parsedSummary = parseCustomSummary(body.customSummary)
+      if (parsedSummary === null) return jsonError('Ungültiger benutzerdefinierter Termintitel.', 400)
+      data.customSummary = parsedSummary || null
+    }
+  }
+  if (body.categories !== undefined) {
+    if (body.categories === null) {
+      data.categories = Prisma.DbNull
+    } else {
+      const parsedCats = parseCalendarCategories(body.categories)
+      if (!parsedCats) return jsonError('Ungültige Kategorien (max. 15 Einträge, je max. 60 Zeichen).', 400)
+      data.categories = parsedCats
+    }
+  }
+  if (body.busyStatus !== undefined) {
+    if (body.busyStatus === null || body.busyStatus === '') {
+      data.busyStatus = null
+    } else {
+      if (!isValidBusyStatus(body.busyStatus)) return jsonError('Ungültiger Verfügbarkeitsstatus.', 400)
+      data.busyStatus = body.busyStatus
+    }
+  }
+  if (body.sensitivity !== undefined) {
+    if (body.sensitivity === null || body.sensitivity === '') {
+      data.sensitivity = null
+    } else {
+      if (!isValidSensitivity(body.sensitivity)) return jsonError('Ungültige Vertraulichkeit.', 400)
+      data.sensitivity = body.sensitivity
+    }
+  }
   if (typeof body.includePublicHolidays === 'boolean') data.includePublicHolidays = body.includePublicHolidays
   if (typeof body.includeSchoolHolidays === 'boolean') data.includeSchoolHolidays = body.includeSchoolHolidays
   if (typeof body.includeBridgeDays === 'boolean') data.includeBridgeDays = body.includeBridgeDays
   if (typeof body.includeSharedOverlays === 'boolean') data.includeSharedOverlays = body.includeSharedOverlays
   if (body.sharedOverlayIds !== undefined) {
-    data.sharedOverlayIds = body.sharedOverlayIds === null ? null : parseSharedOverlayIds(body.sharedOverlayIds)
+    data.sharedOverlayIds = body.sharedOverlayIds === null ? Prisma.DbNull : parseSharedOverlayIds(body.sharedOverlayIds)
   }
   if (body.color !== undefined) {
     data.color = body.color === null || body.color === '' ? null : parseHexColor(body.color)
@@ -110,7 +189,7 @@ export async function PATCH(request: Request) {
     data,
   })
 
-  return NextResponse.json({ feed }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ feed: serializeCalendarFeed(feed) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function DELETE(request: Request) {

@@ -126,3 +126,58 @@ describe('shared overlay events and calendar colors', () => {
     expect(ics).toContain('UID:user-1-2026-07-06-vacation@urlaubsplaner')
   })
 })
+
+describe('custom categories, busy status, sensitivity, and title privacy', () => {
+  const holiday: Holiday = {
+    id: 'pub-1',
+    startDate: '2026-05-01',
+    endDate: '2026-05-01',
+    type: 'Public',
+    name: [{ language: 'DE', text: 'Tag der Arbeit' }],
+    nationwide: true,
+  }
+
+  it('applies custom categories, busy status, sensitivity, and custom summary only to own absences', () => {
+    const own1: VacationEntry = { ...entry, id: 'v1', date: '2026-07-06', title: 'Mallorca, privat' }
+    const own2: VacationEntry = { ...entry, id: 'v2', date: '2026-07-07', title: 'Anreise' }
+    const note: VacationEntry = { ...entry, id: 'n1', date: '2026-07-08', type: 'note', title: 'Arzt' }
+    const shared = sharedOverlayEvents('user-1', {
+      id: 'ov-1',
+      label: 'Team',
+      entries: [{ date: '2026-07-09', type: 'vacation', title: 'Reise' }],
+    })
+    const pub = holidayEvents('user-1', 'public', [holiday])
+
+    const ics = createCalendar([own1, own2, note, ...shared, ...pub], {
+      categories: ['Urlaub', 'Holiday, Team'],
+      busyStatus: 'oof',
+      sensitivity: 'private',
+      includeVacationTitles: false,
+      customSummary: 'Abwesend',
+    })
+
+    // Adjacent own vacation days with stripped titles merge into a single event
+    expect(ics).toContain('DTSTART;VALUE=DATE:20260706\r\nDTEND;VALUE=DATE:20260708\r\nSUMMARY:Abwesend\r\nCATEGORIES:Urlaub,Holiday\\, Team\r\nTRANSP:OPAQUE\r\nX-MICROSOFT-CDO-BUSYSTATUS:OOF\r\nCLASS:PRIVATE')
+    expect(ics).not.toContain('Mallorca')
+    expect(ics).not.toContain('Anreise')
+
+    // Notes, public holidays, and shared overlays keep their own metadata
+    expect(ics).toContain('SUMMARY:Notiz: Arzt')
+    expect(ics).toContain('SUMMARY:Feiertag: Tag der Arbeit')
+    expect(ics).toContain('SUMMARY:Team: Urlaub: Reise')
+    expect(ics).toContain('CATEGORIES:Team\r\nEND:VEVENT')
+  })
+
+  it('supports free / workingElsewhere busy statuses and normal sensitivity', () => {
+    const ics = createCalendar([{ ...entry, title: null }], {
+      busyStatus: 'free',
+      sensitivity: 'normal',
+    })
+    expect(ics).toContain('TRANSP:TRANSPARENT\r\nX-MICROSOFT-CDO-BUSYSTATUS:FREE\r\nCLASS:PUBLIC')
+
+    const icsRemote = createCalendar([{ ...entry, title: null }], {
+      busyStatus: 'workingElsewhere',
+    })
+    expect(icsRemote).toContain('TRANSP:OPAQUE\r\nX-MICROSOFT-CDO-BUSYSTATUS:WORKINGELSEWHERE')
+  })
+})

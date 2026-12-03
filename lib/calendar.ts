@@ -1,11 +1,14 @@
-import type { Holiday, VacationEntry } from '@/types'
+import type { CalendarBusyStatus, CalendarSensitivity, Holiday, VacationEntry } from '@/types'
 import { localizedName } from './holiday-regions'
 import { isOffDayKey } from './vacation-accounting'
 
+function stripControlChars(value: string): string {
+  // RFC 5545 TEXT allows no control characters other than HTAB (plus newlines escaped by escapeText).
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+}
+
 function escapeText(value: string): string {
-  return value
-    // RFC 5545 TEXT allows no control characters other than HTAB.
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+  return stripControlChars(value)
     .replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,')
 }
 
@@ -128,6 +131,14 @@ export type CalendarEntry = Omit<VacationEntry, 'type'> & {
   summaryPrefix?: string
   /** Optional RFC 5545 CATEGORIES value. */
   category?: string
+  /** Optional list of RFC 5545 CATEGORIES / Outlook category names. */
+  categories?: string[]
+  /** Optional Outlook/iCalendar busy status. */
+  busyStatus?: CalendarBusyStatus | null
+  /** Optional Outlook/iCalendar sensitivity. */
+  sensitivity?: CalendarSensitivity | null
+  /** Optional custom event title override for this entry. */
+  customSummary?: string | null
   /** Optional hex color (#RRGGBB) mapped to RFC 7986 COLOR on VEVENT. */
   color?: string
   /** Optional UID scope so shared events never collide with own events on the same date. */
@@ -142,6 +153,136 @@ export interface CalendarOptions {
   holidayDates?: Iterable<string>
   /** Optional hex color (#RRGGBB) for calendar-level color hints (Apple / RFC 7986). */
   color?: string | null
+  /** Optional categories applied to own absence events (vacation, gleittag, special). */
+  categories?: string[] | null
+  /** Optional busy status applied to own absence events. */
+  busyStatus?: CalendarBusyStatus | null
+  /** Optional sensitivity applied to own absence events. */
+  sensitivity?: CalendarSensitivity | null
+  /** Whether custom titles on own absence events are included (defaults to true). */
+  includeVacationTitles?: boolean
+  /** Optional custom summary replacing the default label on own absence events. */
+  customSummary?: string | null
+}
+
+export interface NormalizedCalendarEvent {
+  uid: string
+  type: string
+  startDate: string
+  endDate: string
+  endDateExclusive: string
+  dtstamp: string
+  summary: string
+  description: string | null
+  categories: string[]
+  busyStatus: CalendarBusyStatus | null
+  sensitivity: CalendarSensitivity | null
+  color: string | null
+  isOwnAbsence: boolean
+}
+
+const OWN_ABSENCE_TYPES = new Set(['vacation', 'gleittag', 'special'])
+
+const BUSY_STATUS_ICS: Record<CalendarBusyStatus, { transp: 'OPAQUE' | 'TRANSPARENT'; msBusyStatus: string }> = {
+  oof: { transp: 'OPAQUE', msBusyStatus: 'OOF' },
+  busy: { transp: 'OPAQUE', msBusyStatus: 'BUSY' },
+  free: { transp: 'TRANSPARENT', msBusyStatus: 'FREE' },
+  tentative: { transp: 'OPAQUE', msBusyStatus: 'TENTATIVE' },
+  workingElsewhere: { transp: 'OPAQUE', msBusyStatus: 'WORKINGELSEWHERE' },
+}
+
+const DEFAULT_ENTRY_LABELS: Record<string, string> = {
+  vacation: 'Urlaub',
+  gleittag: 'Gleittag',
+  special: 'Sonderurlaub / Frei',
+  note: 'Notiz',
+  public: 'Feiertag',
+  school: 'Schulferien',
+}
+
+function normalizeCategoriesList(items: Array<string | undefined | null>): string[] {
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    if (typeof item !== 'string') continue
+    const cleaned = item.replace(/[\u0000-\u001F\u007F]/g, '').trim()
+    if (!cleaned || seen.has(cleaned)) continue
+    seen.add(cleaned)
+    result.push(cleaned)
+  }
+  return result
+}
+
+export function buildNormalizedCalendarEvents(
+  entries: CalendarEntry[],
+  options: CalendarOptions | string = {},
+): NormalizedCalendarEvent[] {
+  const opts = typeof options === 'string' ? { name: options } : options
+  const includeVacationTitles = opts.includeVacationTitles ?? true
+  const preparedEntries = includeVacationTitles
+    ? entries
+    : entries.map(entry =>
+        !entry.uidScope && OWN_ABSENCE_TYPES.has(entry.type)
+          ? { ...entry, title: null }
+          : entry,
+      )
+
+  const normalizedEntries = mergeContiguousCalendarEntries(preparedEntries, {
+    workDays: opts.workDays,
+    holidayDates: opts.holidayDates,
+  })
+  const sorted = [...normalizedEntries].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type) || a.id.localeCompare(b.id),
+  )
+
+  const optionCustomSummary = opts.customSummary?.replace(/[\u0000-\u001F\u007F]/g, '').trim() || ''
+  const result: NormalizedCalendarEvent[] = []
+
+  for (const entry of sorted) {
+    const date = entry.date.split('T')[0]
+    const start = new Date(`${date}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(start.getTime())) continue
+    const last = entry.endDate && entry.endDate > date ? entry.endDate : date
+    const stamp = new Date(entry.updatedAt ?? entry.createdAt)
+    const dtstamp = (Number.isFinite(stamp.getTime()) ? stamp.toISOString() : `${date}T00:00:00.000Z`).replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+
+    const isOwnAbsence = !entry.uidScope && OWN_ABSENCE_TYPES.has(entry.type)
+    const entryCustomSummary = entry.customSummary?.replace(/[\u0000-\u001F\u007F]/g, '').trim() || ''
+    const baseLabel = isOwnAbsence && (entryCustomSummary || optionCustomSummary)
+      ? (entryCustomSummary || optionCustomSummary)
+      : (DEFAULT_ENTRY_LABELS[entry.type] ?? entry.type)
+
+    const cleanTitle = entry.title ? stripControlChars(entry.title) : ''
+    const baseSummary = cleanTitle ? `${baseLabel}: ${cleanTitle}` : baseLabel
+    const summary = entry.summaryPrefix ? `${stripControlChars(entry.summaryPrefix)}: ${baseSummary}` : baseSummary
+    const uidSuffix = entry.uidScope
+      ? encodeURIComponent(entry.uidScope)
+      : `${encodeURIComponent(entry.type)}${['vacation', 'gleittag', 'special', 'note'].includes(entry.type) ? '' : `-${encodeURIComponent(entry.id)}`}`
+
+    const categories = normalizeCategoriesList([
+      ...(entry.categories ?? []),
+      entry.category,
+      ...(isOwnAbsence && opts.categories ? opts.categories : []),
+    ])
+
+    result.push({
+      uid: `${encodeURIComponent(entry.userId)}-${date}-${uidSuffix}@urlaubsplaner`,
+      type: entry.type,
+      startDate: date,
+      endDate: last,
+      endDateExclusive: nextDay(last),
+      dtstamp,
+      summary,
+      description: cleanTitle || null,
+      categories,
+      busyStatus: entry.busyStatus ?? (isOwnAbsence ? opts.busyStatus ?? null : null),
+      sensitivity: entry.sensitivity ?? (isOwnAbsence ? opts.sensitivity ?? null : null),
+      color: hexToCss3ColorName(entry.color),
+      isOwnAbsence,
+    })
+  }
+
+  return result
 }
 
 const CSS3_COLORS: Array<[string, number, number, number]> = [
@@ -185,8 +326,8 @@ function hexToCss3ColorName(hex?: string | null): string | null {
 }
 
 export function createCalendar(entries: CalendarEntry[], options: CalendarOptions | string = {}): string {
-  const { name = 'Urlaubsplaner', refreshInterval, workDays, holidayDates, color } =
-    typeof options === 'string' ? { name: options } : options
+  const opts = typeof options === 'string' ? { name: options } : options
+  const { name = 'Urlaubsplaner', refreshInterval, color } = opts
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Urlaubsplaner//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${escapeText(name)}`]
   if (color && /^#[0-9a-fA-F]{6}$/.test(color)) {
     lines.push(`X-APPLE-CALENDAR-COLOR:${color.toUpperCase()}`)
@@ -194,32 +335,28 @@ export function createCalendar(entries: CalendarEntry[], options: CalendarOption
     if (cssColor) lines.push(`COLOR:${cssColor}`)
   }
   if (refreshInterval) lines.push(`REFRESH-INTERVAL;VALUE=DURATION:${refreshInterval}`, `X-PUBLISHED-TTL:${refreshInterval}`)
-  const labels: Record<string, string> = { vacation: 'Urlaub', gleittag: 'Gleittag', special: 'Sonderurlaub / Frei', note: 'Notiz', public: 'Feiertag', school: 'Schulferien' }
-  const normalizedEntries = mergeContiguousCalendarEntries(entries, { workDays, holidayDates })
-  for (const entry of normalizedEntries.sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type) || a.id.localeCompare(b.id))) {
-    const date = entry.date.split('T')[0]
-    const start = new Date(`${date}T00:00:00Z`)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(start.getTime())) continue
-    const last = entry.endDate && entry.endDate > date ? entry.endDate : date
-    const stamp = new Date(entry.updatedAt ?? entry.createdAt)
-    const timestamp = (Number.isFinite(stamp.getTime()) ? stamp.toISOString() : `${date}T00:00:00.000Z`).replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-    const label = labels[entry.type] ?? entry.type
-    const baseSummary = entry.title ? `${label}: ${entry.title}` : label
-    const summary = entry.summaryPrefix ? `${entry.summaryPrefix}: ${baseSummary}` : baseSummary
-    const uidSuffix = entry.uidScope
-      ? encodeURIComponent(entry.uidScope)
-      : `${encodeURIComponent(entry.type)}${['vacation', 'gleittag', 'special', 'note'].includes(entry.type) ? '' : `-${encodeURIComponent(entry.id)}`}`
-    const eventColor = hexToCss3ColorName(entry.color)
+
+  const events = buildNormalizedCalendarEvents(entries, opts)
+  for (const ev of events) {
+    const busyMeta = ev.busyStatus ? BUSY_STATUS_ICS[ev.busyStatus] : null
+    const sensitivityLine = ev.sensitivity === 'private'
+      ? 'CLASS:PRIVATE'
+      : ev.sensitivity === 'normal'
+        ? 'CLASS:PUBLIC'
+        : null
+
     lines.push('BEGIN:VEVENT',
-      `UID:${encodeURIComponent(entry.userId)}-${date}-${uidSuffix}@urlaubsplaner`,
-      `DTSTAMP:${timestamp}`,
-      `DTSTART;VALUE=DATE:${date.replace(/-/g, '')}`,
+      `UID:${ev.uid}`,
+      `DTSTAMP:${ev.dtstamp}`,
+      `DTSTART;VALUE=DATE:${ev.startDate.replace(/-/g, '')}`,
       // DTEND is exclusive for all-day events: the day after the last day.
-      `DTEND;VALUE=DATE:${nextDay(last).replace(/-/g, '')}`,
-      `SUMMARY:${escapeText(summary)}`,
-      ...(entry.title ? [`DESCRIPTION:${escapeText(entry.title)}`] : []),
-      ...(entry.category ? [`CATEGORIES:${escapeText(entry.category)}`] : []),
-      ...(eventColor ? [`COLOR:${eventColor}`] : []),
+      `DTEND;VALUE=DATE:${ev.endDateExclusive.replace(/-/g, '')}`,
+      `SUMMARY:${escapeText(ev.summary)}`,
+      ...(ev.description ? [`DESCRIPTION:${escapeText(ev.description)}`] : []),
+      ...(ev.categories.length > 0 ? [`CATEGORIES:${ev.categories.map(escapeText).join(',')}`] : []),
+      ...(busyMeta ? [`TRANSP:${busyMeta.transp}`, `X-MICROSOFT-CDO-BUSYSTATUS:${busyMeta.msBusyStatus}`] : []),
+      ...(sensitivityLine ? [sensitivityLine] : []),
+      ...(ev.color ? [`COLOR:${ev.color}`] : []),
       'END:VEVENT')
   }
   lines.push('END:VCALENDAR')
