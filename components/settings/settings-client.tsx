@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
 import { Header } from '@/components/layout/header'
+import { LanguageFlag } from '@/components/layout/language-toggle'
 import { AccountPanel } from '@/components/account/account-panel'
 import { CalendarFeedsList } from '@/components/calendar/calendar-feeds-list'
 import { CalendarFeedOptions } from '@/components/calendar/calendar-feed-options'
@@ -307,17 +308,19 @@ export function SettingsClient({
                           type="button"
                           onClick={() => setLanguage('de')}
                           aria-pressed={language === 'de'}
-                          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'de' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'de' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
                         >
-                          Deutsch (DE)
+                          <LanguageFlag language="de" className="h-3 w-4.5" />
+                          <span>Deutsch</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setLanguage('en')}
                           aria-pressed={language === 'en'}
-                          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'en' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'en' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
                         >
-                          English (EN)
+                          <LanguageFlag language="en" className="h-3 w-4.5" />
+                          <span>English</span>
                         </button>
                       </div>
                     </div>
