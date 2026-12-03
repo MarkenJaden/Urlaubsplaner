@@ -122,7 +122,29 @@ export interface OutlookSyncRssParams {
   now?: Date
 }
 
-export function createOutlookSyncRss(params: OutlookSyncRssParams): string {
+export interface OutlookSyncConfigItem {
+  kind: 'config'
+  version: number
+  syncScope: string
+  syncScopePrefix: string
+  ensureCategories: boolean
+  categoryColorPreset: string
+  categories: string[]
+  existingEventsGraphUri: string
+}
+
+export interface OutlookSyncEventItem {
+  kind: 'event'
+  syncKey: string
+  fullSyncTag: string
+  title: string
+  eventPayload: Record<string, unknown>
+}
+
+export function createOutlookSyncItems(params: OutlookSyncRssParams): {
+  config: OutlookSyncConfigItem
+  events: OutlookSyncEventItem[]
+} {
   const now = params.now ?? new Date()
   const todayKey = now.toISOString().slice(0, 10)
   const pastLimit = params.pastDays === 'all' ? null : addUtcDays(todayKey, -(params.pastDays ?? 60))
@@ -157,7 +179,7 @@ export function createOutlookSyncRss(params: OutlookSyncRssParams): string {
   const existingEventsGraphUri =
     `https://graph.microsoft.com/v1.0/me/calendar/events?$top=500&$select=id,subject&$filter=${encodeURIComponent(odataFilter)}&$expand=${encodeURIComponent(odataExpand)}`
 
-  const configPayload = {
+  const config: OutlookSyncConfigItem = {
     kind: 'config',
     version: 1,
     syncScope: params.syncScope,
@@ -168,18 +190,7 @@ export function createOutlookSyncRss(params: OutlookSyncRssParams): string {
     existingEventsGraphUri,
   }
 
-  const pubDate = now.toUTCString()
-  const itemsXml: string[] = [
-    [
-      '    <item>',
-      `      <guid isPermaLink="false">${escapeXml(`${params.syncScope}:config`)}</guid>`,
-      `      <title>${escapeXml(`Urlaubsplaner Sync Config (${params.feedName})`)}</title>`,
-      `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
-      `      <description>${escapeXml(JSON.stringify(configPayload))}</description>`,
-      '    </item>',
-    ].join('\n'),
-  ]
-
+  const events: OutlookSyncEventItem[] = []
   for (const ev of normalized) {
     const uidKey = ev.uid.replace(/\|/g, '_')
     const corePayload = {
@@ -210,20 +221,57 @@ export function createOutlookSyncRss(params: OutlookSyncRssParams): string {
         },
       ],
     }
-    const itemPayload = {
+    events.push({
       kind: 'event',
       syncKey,
       fullSyncTag,
+      title: `${ev.startDate}..${ev.endDate}: ${ev.summary}`,
       eventPayload,
-    }
+    })
+  }
 
+  return { config, events }
+}
+
+export function createOutlookSyncJson(params: OutlookSyncRssParams): string {
+  const { config, events } = createOutlookSyncItems(params)
+  const payload = [
+    config,
+    ...events.map(({ kind, syncKey, fullSyncTag, eventPayload }) => ({
+      kind,
+      syncKey,
+      fullSyncTag,
+      eventPayload,
+    })),
+  ]
+  return JSON.stringify(payload, null, 2)
+}
+
+export function createOutlookSyncRss(params: OutlookSyncRssParams): string {
+  const now = params.now ?? new Date()
+  const { config, events } = createOutlookSyncItems(params)
+
+  const pubDate = now.toUTCString()
+  const itemsXml: string[] = [
+    [
+      '    <item>',
+      `      <guid isPermaLink="false">${escapeXml(`${params.syncScope}:config`)}</guid>`,
+      `      <title>${escapeXml(`Urlaubsplaner Sync Config (${params.feedName})`)}</title>`,
+      `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
+      `      <description>${escapeXml(JSON.stringify(config))}</description>`,
+      '    </item>',
+    ].join('\n'),
+  ]
+
+  for (const item of events) {
+    const { kind, syncKey, fullSyncTag, eventPayload } = item
     itemsXml.push(
       [
         '    <item>',
         `      <guid isPermaLink="false">${escapeXml(fullSyncTag)}</guid>`,
-        `      <title>${escapeXml(`${ev.startDate}..${ev.endDate}: ${ev.summary}`)}</title>`,
+        `      <title>${escapeXml(item.title)}</title>`,
         `      <pubDate>${escapeXml(pubDate)}</pubDate>`,
-        `      <description>${escapeXml(JSON.stringify(itemPayload))}</description>`,
+        `      <description>${escapeXml(JSON.stringify({ kind, syncKey, fullSyncTag, eventPayload }))}</description>`,
         '    </item>',
       ].join('\n'),
     )
@@ -254,6 +302,306 @@ function deterministicUuid(seed: string): string {
   const hex = sha256Hex(seed)
   // Format as UUID v4-shaped hex string
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+function buildVerifyFeedHealthyAction(options?: { deleteTriggerEmail?: boolean }) {
+  const innerActions: Record<string, unknown> = {
+    Condition_Ensure_Categories: {
+      runAfter: {},
+      type: 'If',
+      expression: {
+        and: [
+          {
+            equals: [
+              "@first(body('Filter_Config_Items'))?['ensureCategories']",
+              true,
+            ],
+          },
+          {
+            greater: [
+              "@length(coalesce(first(body('Filter_Config_Items'))?['categories'], json('[]')))",
+              0,
+            ],
+          },
+        ],
+      },
+      actions: {
+        Get_Master_Categories: {
+          runAfter: {},
+          type: 'OpenApiConnection',
+          inputs: {
+            host: {
+              connectionName: 'shared_office365',
+              operationId: 'HttpRequest',
+              apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+            },
+            parameters: {
+              Uri: 'https://graph.microsoft.com/v1.0/me/outlook/masterCategories',
+              Method: 'GET',
+            },
+          },
+        },
+        Select_Master_Category_Names: {
+          runAfter: {
+            Get_Master_Categories: ['Succeeded'],
+          },
+          type: 'Select',
+          inputs: {
+            from: "@coalesce(body('Get_Master_Categories')?['value'], json('[]'))",
+            select: "@toLower(coalesce(item()?['displayName'], ''))",
+          },
+        },
+        Apply_to_each_Category: {
+          runAfter: {
+            Select_Master_Category_Names: ['Succeeded'],
+          },
+          type: 'Foreach',
+          foreach: "@coalesce(first(body('Filter_Config_Items'))?['categories'], json('[]'))",
+          actions: {
+            Condition_Category_Missing: {
+              runAfter: {},
+              type: 'If',
+              expression: {
+                not: {
+                  contains: [
+                    "@body('Select_Master_Category_Names')",
+                    "@toLower(items('Apply_to_each_Category'))",
+                  ],
+                },
+              },
+              actions: {
+                Create_Master_Category: {
+                  runAfter: {},
+                  type: 'OpenApiConnection',
+                  inputs: {
+                    host: {
+                      connectionName: 'shared_office365',
+                      operationId: 'HttpRequest',
+                      apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+                    },
+                    parameters: {
+                      Uri: 'https://graph.microsoft.com/v1.0/me/outlook/masterCategories',
+                      Method: 'POST',
+                      ContentType: 'application/json',
+                      Body: "@{string(createObject('displayName', items('Apply_to_each_Category'), 'color', coalesce(first(body('Filter_Config_Items'))?['categoryColorPreset'], 'preset7')))}",
+                    },
+                  },
+                },
+              },
+              else: {
+                actions: {},
+              },
+            },
+          },
+        },
+      },
+      else: {
+        actions: {},
+      },
+    },
+    Get_Existing_Synced_Events: {
+      runAfter: {
+        Condition_Ensure_Categories: ['Succeeded'],
+      },
+      type: 'OpenApiConnection',
+      inputs: {
+        host: {
+          connectionName: 'shared_office365',
+          operationId: 'HttpRequest',
+          apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+        },
+        parameters: {
+          Uri: "@first(body('Filter_Config_Items'))?['existingEventsGraphUri']",
+          Method: 'GET',
+        },
+      },
+    },
+    Select_Existing_Events: {
+      runAfter: {
+        Get_Existing_Synced_Events: ['Succeeded'],
+      },
+      type: 'Select',
+      inputs: {
+        from: "@coalesce(body('Get_Existing_Synced_Events')?['value'], json('[]'))",
+        select: {
+          eventId: "@item()?['id']",
+          fullSyncTag: "@coalesce(first(item()?['singleValueExtendedProperties'])?['value'], '')",
+          syncKey: "@if(greater(length(split(coalesce(first(item()?['singleValueExtendedProperties'])?['value'], ''), '|')), 1), concat(split(coalesce(first(item()?['singleValueExtendedProperties'])?['value'], ''), '|')[0], '|', split(coalesce(first(item()?['singleValueExtendedProperties'])?['value'], ''), '|')[1]), '')",
+        },
+      },
+    },
+    Apply_to_each_Desired_Event: {
+      runAfter: {
+        Select_Existing_Events: ['Succeeded'],
+      },
+      type: 'Foreach',
+      foreach: "@body('Filter_Event_Items')",
+      actions: {
+        Filter_Matching_Existing: {
+          runAfter: {},
+          type: 'Query',
+          inputs: {
+            from: "@body('Select_Existing_Events')",
+            where: "@equals(item()?['syncKey'], items('Apply_to_each_Desired_Event')?['syncKey'])",
+          },
+        },
+        Condition_Event_Exists: {
+          runAfter: {
+            Filter_Matching_Existing: ['Succeeded'],
+          },
+          type: 'If',
+          expression: {
+            equals: [
+              "@length(body('Filter_Matching_Existing'))",
+              0,
+            ],
+          },
+          actions: {
+            Create_Outlook_Event: {
+              runAfter: {},
+              type: 'OpenApiConnection',
+              inputs: {
+                host: {
+                  connectionName: 'shared_office365',
+                  operationId: 'HttpRequest',
+                  apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+                },
+                parameters: {
+                  Uri: 'https://graph.microsoft.com/v1.0/me/calendar/events',
+                  Method: 'POST',
+                  ContentType: 'application/json',
+                  Body: "@{string(items('Apply_to_each_Desired_Event')?['eventPayload'])}",
+                },
+              },
+            },
+          },
+          else: {
+            actions: {
+              Condition_Event_Changed: {
+                runAfter: {},
+                type: 'If',
+                expression: {
+                  not: {
+                    equals: [
+                      "@first(body('Filter_Matching_Existing'))?['fullSyncTag']",
+                      "@items('Apply_to_each_Desired_Event')?['fullSyncTag']",
+                    ],
+                  },
+                },
+                actions: {
+                  Update_Outlook_Event: {
+                    runAfter: {},
+                    type: 'OpenApiConnection',
+                    inputs: {
+                      host: {
+                        connectionName: 'shared_office365',
+                        operationId: 'HttpRequest',
+                        apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+                      },
+                      parameters: {
+                        Uri: "https://graph.microsoft.com/v1.0/me/events/@{uriComponent(first(body('Filter_Matching_Existing'))?['eventId'])}",
+                        Method: 'PATCH',
+                        ContentType: 'application/json',
+                        Body: "@{string(items('Apply_to_each_Desired_Event')?['eventPayload'])}",
+                      },
+                    },
+                  },
+                },
+                else: {
+                  actions: {},
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    Apply_to_each_Existing_Event: {
+      runAfter: {
+        Apply_to_each_Desired_Event: ['Succeeded'],
+      },
+      type: 'Foreach',
+      foreach: "@body('Select_Existing_Events')",
+      actions: {
+        Filter_Desired_By_Key: {
+          runAfter: {},
+          type: 'Query',
+          inputs: {
+            from: "@body('Filter_Event_Items')",
+            where: "@equals(item()?['syncKey'], items('Apply_to_each_Existing_Event')?['syncKey'])",
+          },
+        },
+        Condition_Event_Removed: {
+          runAfter: {
+            Filter_Desired_By_Key: ['Succeeded'],
+          },
+          type: 'If',
+          expression: {
+            equals: [
+              "@length(body('Filter_Desired_By_Key'))",
+              0,
+            ],
+          },
+          actions: {
+            Delete_Outlook_Event: {
+              runAfter: {},
+              type: 'OpenApiConnection',
+              inputs: {
+                host: {
+                  connectionName: 'shared_office365',
+                  operationId: 'HttpRequest',
+                  apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+                },
+                parameters: {
+                  Uri: "https://graph.microsoft.com/v1.0/me/events/@{uriComponent(items('Apply_to_each_Existing_Event')?['eventId'])}",
+                  Method: 'DELETE',
+                },
+              },
+            },
+          },
+          else: {
+            actions: {},
+          },
+        },
+      },
+    },
+  }
+
+  if (options?.deleteTriggerEmail) {
+    innerActions.Delete_Sync_Email = {
+      runAfter: {
+        Apply_to_each_Existing_Event: ['Succeeded'],
+      },
+      type: 'OpenApiConnection',
+      inputs: {
+        host: {
+          connectionName: 'shared_office365',
+          operationId: 'DeleteEmail_V2',
+          apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+        },
+        parameters: {
+          messageId: "@triggerOutputs()?['body/id']",
+        },
+      },
+    }
+  }
+
+  return {
+    runAfter: {
+      Filter_Event_Items: ['Succeeded'],
+    },
+    type: 'If',
+    expression: {
+      greater: [
+        "@length(body('Filter_Config_Items'))",
+        0,
+      ],
+    },
+    actions: innerActions,
+    else: {
+      actions: {},
+    },
+  }
 }
 
 export function buildPowerAutomatePackageZip(options: PowerAutomatePackageOptions): Uint8Array {
@@ -414,282 +762,7 @@ export function buildPowerAutomatePackageZip(options: PowerAutomatePackageOption
               where: "@equals(item()?['kind'], 'event')",
             },
           },
-          Verify_Feed_Healthy: {
-            runAfter: {
-              Filter_Event_Items: ['Succeeded'],
-            },
-            type: 'If',
-            expression: {
-              greater: [
-                "@length(body('Filter_Config_Items'))",
-                0,
-              ],
-            },
-            actions: {
-              Condition_Ensure_Categories: {
-                runAfter: {},
-                type: 'If',
-                expression: {
-                  and: [
-                    {
-                      equals: [
-                        "@first(body('Filter_Config_Items'))?['ensureCategories']",
-                        true,
-                      ],
-                    },
-                    {
-                      greater: [
-                        "@length(coalesce(first(body('Filter_Config_Items'))?['categories'], json('[]')))",
-                        0,
-                      ],
-                    },
-                  ],
-                },
-                actions: {
-                  Get_Master_Categories: {
-                    runAfter: {},
-                    type: 'OpenApiConnection',
-                    inputs: {
-                      host: {
-                        connectionName: 'shared_office365',
-                        operationId: 'HttpRequest',
-                        apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
-                      },
-                      parameters: {
-                        Uri: 'https://graph.microsoft.com/v1.0/me/outlook/masterCategories',
-                        Method: 'GET',
-                      },
-                    },
-                  },
-                  Select_Master_Category_Names: {
-                    runAfter: {
-                      Get_Master_Categories: ['Succeeded'],
-                    },
-                    type: 'Select',
-                    inputs: {
-                      from: "@coalesce(body('Get_Master_Categories')?['value'], json('[]'))",
-                      select: "@toLower(coalesce(item()?['displayName'], ''))",
-                    },
-                  },
-                  Apply_to_each_Category: {
-                    runAfter: {
-                      Select_Master_Category_Names: ['Succeeded'],
-                    },
-                    type: 'Foreach',
-                    foreach: "@coalesce(first(body('Filter_Config_Items'))?['categories'], json('[]'))",
-                    actions: {
-                      Condition_Category_Missing: {
-                        runAfter: {},
-                        type: 'If',
-                        expression: {
-                          not: {
-                            contains: [
-                              "@body('Select_Master_Category_Names')",
-                              "@toLower(items('Apply_to_each_Category'))",
-                            ],
-                          },
-                        },
-                        actions: {
-                          Create_Master_Category: {
-                            runAfter: {},
-                            type: 'OpenApiConnection',
-                            inputs: {
-                              host: {
-                                connectionName: 'shared_office365',
-                                operationId: 'HttpRequest',
-                                apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
-                              },
-                              parameters: {
-                                Uri: 'https://graph.microsoft.com/v1.0/me/outlook/masterCategories',
-                                Method: 'POST',
-                                ContentType: 'application/json',
-                                Body: "@{string(createObject('displayName', items('Apply_to_each_Category'), 'color', coalesce(first(body('Filter_Config_Items'))?['categoryColorPreset'], 'preset7')))}",
-                              },
-                            },
-                          },
-                        },
-                        else: {
-                          actions: {},
-                        },
-                      },
-                    },
-                  },
-                },
-                else: {
-                  actions: {},
-                },
-              },
-              Get_Existing_Synced_Events: {
-                runAfter: {
-                  Condition_Ensure_Categories: ['Succeeded'],
-                },
-                type: 'OpenApiConnection',
-                inputs: {
-                  host: {
-                    connectionName: 'shared_office365',
-                    operationId: 'HttpRequest',
-                    apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
-                  },
-                  parameters: {
-                    Uri: "@first(body('Filter_Config_Items'))?['existingEventsGraphUri']",
-                    Method: 'GET',
-                  },
-                },
-              },
-              Select_Existing_Events: {
-                runAfter: {
-                  Get_Existing_Synced_Events: ['Succeeded'],
-                },
-                type: 'Select',
-                inputs: {
-                  from: "@coalesce(body('Get_Existing_Synced_Events')?['value'], json('[]'))",
-                  select: {
-                    eventId: "@item()?['id']",
-                    fullSyncTag: "@coalesce(first(item()?['singleValueExtendedProperties'])?['value'], '')",
-                    syncKey: "@if(greater(length(split(coalesce(first(item()?['singleValueExtendedProperties'])?['value'], ''), '|')), 1), concat(split(coalesce(first(item()?['singleValueExtendedProperties'])?['value'], ''), '|')[0], '|', split(coalesce(first(item()?['singleValueExtendedProperties'])?['value'], ''), '|')[1]), '')",
-                  },
-                },
-              },
-              Apply_to_each_Desired_Event: {
-                runAfter: {
-                  Select_Existing_Events: ['Succeeded'],
-                },
-                type: 'Foreach',
-                foreach: "@body('Filter_Event_Items')",
-                actions: {
-                  Filter_Matching_Existing: {
-                    runAfter: {},
-                    type: 'Query',
-                    inputs: {
-                      from: "@body('Select_Existing_Events')",
-                      where: "@equals(item()?['syncKey'], items('Apply_to_each_Desired_Event')?['syncKey'])",
-                    },
-                  },
-                  Condition_Event_Exists: {
-                    runAfter: {
-                      Filter_Matching_Existing: ['Succeeded'],
-                    },
-                    type: 'If',
-                    expression: {
-                      equals: [
-                        "@length(body('Filter_Matching_Existing'))",
-                        0,
-                      ],
-                    },
-                    actions: {
-                      Create_Outlook_Event: {
-                        runAfter: {},
-                        type: 'OpenApiConnection',
-                        inputs: {
-                          host: {
-                            connectionName: 'shared_office365',
-                            operationId: 'HttpRequest',
-                            apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
-                          },
-                          parameters: {
-                            Uri: 'https://graph.microsoft.com/v1.0/me/calendar/events',
-                            Method: 'POST',
-                            ContentType: 'application/json',
-                            Body: "@{string(items('Apply_to_each_Desired_Event')?['eventPayload'])}",
-                          },
-                        },
-                      },
-                    },
-                    else: {
-                      actions: {
-                        Condition_Event_Changed: {
-                          runAfter: {},
-                          type: 'If',
-                          expression: {
-                            not: {
-                              equals: [
-                                "@first(body('Filter_Matching_Existing'))?['fullSyncTag']",
-                                "@items('Apply_to_each_Desired_Event')?['fullSyncTag']",
-                              ],
-                            },
-                          },
-                          actions: {
-                            Update_Outlook_Event: {
-                              runAfter: {},
-                              type: 'OpenApiConnection',
-                              inputs: {
-                                host: {
-                                  connectionName: 'shared_office365',
-                                  operationId: 'HttpRequest',
-                                  apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
-                                },
-                                parameters: {
-                                  Uri: "https://graph.microsoft.com/v1.0/me/events/@{uriComponent(first(body('Filter_Matching_Existing'))?['eventId'])}",
-                                  Method: 'PATCH',
-                                  ContentType: 'application/json',
-                                  Body: "@{string(items('Apply_to_each_Desired_Event')?['eventPayload'])}",
-                                },
-                              },
-                            },
-                          },
-                          else: {
-                            actions: {},
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-              Apply_to_each_Existing_Event: {
-                runAfter: {
-                  Apply_to_each_Desired_Event: ['Succeeded'],
-                },
-                type: 'Foreach',
-                foreach: "@body('Select_Existing_Events')",
-                actions: {
-                  Filter_Desired_By_Key: {
-                    runAfter: {},
-                    type: 'Query',
-                    inputs: {
-                      from: "@body('Filter_Event_Items')",
-                      where: "@equals(item()?['syncKey'], items('Apply_to_each_Existing_Event')?['syncKey'])",
-                    },
-                  },
-                  Condition_Event_Removed: {
-                    runAfter: {
-                      Filter_Desired_By_Key: ['Succeeded'],
-                    },
-                    type: 'If',
-                    expression: {
-                      equals: [
-                        "@length(body('Filter_Desired_By_Key'))",
-                        0,
-                      ],
-                    },
-                    actions: {
-                      Delete_Outlook_Event: {
-                        runAfter: {},
-                        type: 'OpenApiConnection',
-                        inputs: {
-                          host: {
-                            connectionName: 'shared_office365',
-                            operationId: 'HttpRequest',
-                            apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
-                          },
-                          parameters: {
-                            Uri: "https://graph.microsoft.com/v1.0/me/events/@{uriComponent(items('Apply_to_each_Existing_Event')?['eventId'])}",
-                            Method: 'DELETE',
-                          },
-                        },
-                      },
-                    },
-                    else: {
-                      actions: {},
-                    },
-                  },
-                },
-              },
-            },
-            else: {
-              actions: {},
-            },
-          },
+          Verify_Feed_Healthy: buildVerifyFeedHealthyAction(),
         },
         outputs: {},
       },
@@ -700,6 +773,194 @@ export function buildPowerAutomatePackageZip(options: PowerAutomatePackageOption
           id: '/providers/Microsoft.PowerApps/apis/shared_rss',
           tier: 'NotSpecified',
         },
+        shared_office365: {
+          connectionName: '',
+          source: 'Embedded',
+          id: '/providers/Microsoft.PowerApps/apis/shared_office365',
+          tier: 'NotSpecified',
+        },
+      },
+      flowFailureAlertSubscribed: false,
+      isManaged: false,
+    },
+  }
+
+  return createZipArchive([
+    { path: 'manifest.json', content: JSON.stringify(rootManifest, null, 2) },
+    { path: 'Microsoft.Flow/flows/manifest.json', content: JSON.stringify(flowsManifest, null, 2) },
+    { path: `Microsoft.Flow/flows/${flowGuid}/apisMap.json`, content: JSON.stringify(apisMap, null, 2) },
+    { path: `Microsoft.Flow/flows/${flowGuid}/connectionsMap.json`, content: JSON.stringify(connectionsMap, null, 2) },
+    { path: `Microsoft.Flow/flows/${flowGuid}/definition.json`, content: JSON.stringify(definition, null, 2) },
+  ])
+}
+
+export interface OutlookEmailPackageOptions {
+  flowDisplayName?: string
+  subjectFilter?: string
+  deleteEmailAfterSync?: boolean
+}
+
+/**
+ * Builds a 1-connector Power Automate package that uses ONLY Office 365 Outlook (`shared_office365`),
+ * so it is never blocked by DLP policies like 'Personal Productivity' that block RSS/HTTP connectors.
+ */
+export function buildPowerAutomateOutlookEmailPackageZip(options: OutlookEmailPackageOptions = {}): Uint8Array {
+  const displayName = (options.flowDisplayName?.trim() || 'Urlaubsplaner → Outlook Kalender Sync (E-Mail)').slice(0, 80)
+  const subjectFilter = (options.subjectFilter?.trim() || '[Urlaubsplaner-Sync]').slice(0, 60)
+  const deleteEmailAfterSync = options.deleteEmailAfterSync ?? true
+
+  const seed = `outlook-email:${displayName}:${subjectFilter}`
+  const flowGuid = deterministicUuid(`flow:${seed}`)
+  const o365ApiResId = deterministicUuid(`o365-api:${seed}`)
+  const o365ConnResId = deterministicUuid(`o365-conn:${seed}`)
+  const telemetryId = deterministicUuid(`telemetry:${seed}`)
+
+  const rootManifest = {
+    schema: '1.0',
+    details: {
+      displayName,
+      description: 'Synchronisiert geplante Urlaube aus dem Urlaubsplaner per [Urlaubsplaner-Sync]-E-Mail direkt in deinen primären Outlook-Kalender (nur Office 365 Outlook Connector, DLP-kompatibel).',
+      createdTime: '2026-12-03T00:00:00.0000000Z',
+      packageTelemetryId: telemetryId,
+      creator: 'Urlaubsplaner',
+      sourceEnvironment: '',
+    },
+    resources: {
+      [flowGuid]: {
+        type: 'Microsoft.Flow/flows',
+        suggestedCreationType: 'New',
+        creationType: 'Existing, New, Update',
+        details: { displayName },
+        configurableBy: 'User',
+        hierarchy: 'Root',
+        dependsOn: [o365ApiResId, o365ConnResId],
+      },
+      [o365ApiResId]: {
+        id: '/providers/Microsoft.PowerApps/apis/shared_office365',
+        name: 'shared_office365',
+        type: 'Microsoft.PowerApps/apis',
+        suggestedCreationType: 'Existing',
+        details: { displayName: 'Office 365 Outlook' },
+        configurableBy: 'System',
+        hierarchy: 'Child',
+        dependsOn: [],
+      },
+      [o365ConnResId]: {
+        type: 'Microsoft.PowerApps/apis/connections',
+        suggestedCreationType: 'Existing',
+        creationType: 'Existing',
+        details: { displayName: 'Office 365 Outlook' },
+        configurableBy: 'User',
+        hierarchy: 'Child',
+        dependsOn: [o365ApiResId],
+      },
+    },
+  }
+
+  const flowsManifest = {
+    packageSchemaVersion: '1.0',
+    flowAssets: {
+      assetPaths: [flowGuid],
+    },
+  }
+
+  const apisMap = {
+    shared_office365: o365ApiResId,
+  }
+
+  const connectionsMap = {
+    shared_office365: o365ConnResId,
+  }
+
+  const definition = {
+    name: flowGuid,
+    id: `/providers/Microsoft.Flow/flows/${flowGuid}`,
+    type: 'Microsoft.Flow/flows',
+    properties: {
+      apiId: '/providers/Microsoft.PowerApps/apis/shared_logicflows',
+      displayName,
+      definition: {
+        $schema: 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#',
+        contentVersion: '1.0.0.0',
+        parameters: {
+          $connections: { defaultValue: {}, type: 'Object' },
+          $authentication: { defaultValue: {}, type: 'SecureObject' },
+        },
+        triggers: {
+          When_a_new_email_arrives_V3: {
+            type: 'OpenApiConnectionNotification',
+            inputs: {
+              host: {
+                connectionName: 'shared_office365',
+                operationId: 'OnNewEmailV3',
+                apiId: '/providers/Microsoft.PowerApps/apis/shared_office365',
+              },
+              parameters: {
+                folderPath: 'Inbox',
+                subjectFilter,
+                includeAttachments: true,
+                fetchOnlyWithAttachment: true,
+                importance: 'Any',
+              },
+            },
+          },
+        },
+        actions: {
+          Filter_Sync_Attachment: {
+            runAfter: {},
+            type: 'Query',
+            inputs: {
+              from: "@coalesce(triggerOutputs()?['body/attachments'], json('[]'))",
+              where: "@endsWith(toLower(coalesce(item()?['name'], '')), '.json')",
+            },
+          },
+          Condition_Has_Json_Attachment: {
+            runAfter: {
+              Filter_Sync_Attachment: ['Succeeded'],
+            },
+            type: 'If',
+            expression: {
+              greater: [
+                "@length(body('Filter_Sync_Attachment'))",
+                0,
+              ],
+            },
+            actions: {
+              Parse_Sync_Items: {
+                runAfter: {},
+                type: 'Compose',
+                inputs: "@json(base64ToString(first(body('Filter_Sync_Attachment'))?['contentBytes']))",
+              },
+              Filter_Config_Items: {
+                runAfter: {
+                  Parse_Sync_Items: ['Succeeded'],
+                },
+                type: 'Query',
+                inputs: {
+                  from: "@outputs('Parse_Sync_Items')",
+                  where: "@equals(item()?['kind'], 'config')",
+                },
+              },
+              Filter_Event_Items: {
+                runAfter: {
+                  Filter_Config_Items: ['Succeeded'],
+                },
+                type: 'Query',
+                inputs: {
+                  from: "@outputs('Parse_Sync_Items')",
+                  where: "@equals(item()?['kind'], 'event')",
+                },
+              },
+              Verify_Feed_Healthy: buildVerifyFeedHealthyAction({ deleteTriggerEmail: deleteEmailAfterSync }),
+            },
+            else: {
+              actions: {},
+            },
+          },
+        },
+        outputs: {},
+      },
+      connectionReferences: {
         shared_office365: {
           connectionName: '',
           source: 'Embedded',

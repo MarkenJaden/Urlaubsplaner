@@ -177,3 +177,35 @@ export async function sendAdminBroadcastEmail(params: {
 
   return { sent, failed, errors }
 }
+
+export async function sendOutlookSyncEmail(params: {
+  to: string
+  feedName: string
+  jsonContent: string
+  eventCount: number
+  categories: string[]
+}) {
+  const { transport, fromHeader } = await createSmtpTransport()
+  const catText = params.categories.length > 0 ? params.categories.join(', ') : 'keine Kategorie'
+  const html = wrapEmailHtml(
+    `Outlook-Sync: ${params.feedName}`,
+    `<p style="margin-top:0;">Diese E-Mail enthält die aktuellen Abwesenheitsdaten für deinen Power-Automate-Flow (<strong>${params.eventCount}</strong> Einträge, Kategorien: <strong>${escapeHtml(catText)}</strong>).</p>
+     <p style="font-size:13px;color:#52525b;">Wenn dein Power-Automate-Flow aktiviert ist, verarbeitet er den Anhang <code>urlaubsplaner-sync.json</code> automatisch und löscht diese E-Mail anschließend wieder aus dem Posteingang.</p>`
+  )
+  const text = `Urlaubsplaner Outlook-Sync (${params.feedName}) – ${params.eventCount} Einträge, Kategorien: ${catText}. Anhang: urlaubsplaner-sync.json`
+
+  await transport.sendMail({
+    from: fromHeader,
+    to: params.to,
+    subject: `[Urlaubsplaner-Sync] ${params.feedName}`,
+    text,
+    html,
+    attachments: [
+      {
+        filename: 'urlaubsplaner-sync.json',
+        content: params.jsonContent,
+        contentType: 'application/json; charset=utf-8',
+      },
+    ],
+  })
+}

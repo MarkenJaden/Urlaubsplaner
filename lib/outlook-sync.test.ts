@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createZipArchive, readZipArchive } from './zip'
 import {
+  buildPowerAutomateOutlookEmailPackageZip,
   buildPowerAutomatePackageZip,
+  createOutlookSyncJson,
   createOutlookSyncRss,
   OUTLOOK_EXT_PROP_ID,
 } from './outlook-sync'
@@ -10,6 +12,7 @@ const user = vi.hoisted(() => ({ getUserByToken: vi.fn(), getCalendarFeedByToken
 vi.mock('@/lib/user', () => user)
 
 const { GET: getRss } = await import('@/app/api/calendar/[token]/feed.rss/route')
+const { GET: getSyncJson } = await import('@/app/api/calendar/[token]/sync.json/route')
 
 const token = 'b'.repeat(43)
 
@@ -101,6 +104,33 @@ describe('Power Automate Outlook sync package (.zip)', () => {
     expect(createEventBody.startsWith('@{string(')).toBe(true)
     expect(typeof updateEventBody).toBe('string')
     expect(updateEventBody.startsWith('@{string(')).toBe(true)
+  })
+
+  it('generates a 1-connector Outlook-only email package with no RSS/HTTP connector (DLP-safe)', () => {
+    const bytes = buildPowerAutomateOutlookEmailPackageZip({
+      flowDisplayName: 'DLP-Safe Outlook Sync',
+      deleteEmailAfterSync: true,
+    })
+
+    const files = readZipArchive(bytes)
+    const flowsManifest = JSON.parse(files.get('Microsoft.Flow/flows/manifest.json')!)
+    const flowGuid = flowsManifest.flowAssets.assetPaths[0] as string
+
+    const apisMap = JSON.parse(files.get(`Microsoft.Flow/flows/${flowGuid}/apisMap.json`)!)
+    const connectionsMap = JSON.parse(files.get(`Microsoft.Flow/flows/${flowGuid}/connectionsMap.json`)!)
+    expect(Object.keys(apisMap)).toEqual(['shared_office365'])
+    expect(Object.keys(connectionsMap)).toEqual(['shared_office365'])
+
+    const def = JSON.parse(files.get(`Microsoft.Flow/flows/${flowGuid}/definition.json`)!)
+    expect(Object.keys(def.properties.connectionReferences)).toEqual(['shared_office365'])
+    expect(def.properties.definition.triggers.When_a_new_email_arrives_V3.inputs.host.operationId).toBe('OnNewEmailV3')
+    expect(def.properties.definition.triggers.When_a_new_email_arrives_V3.inputs.parameters.subjectFilter).toBe('[Urlaubsplaner-Sync]')
+
+    const defString = JSON.stringify(def.properties.definition)
+    expect(defString).not.toContain('shared_rss')
+    expect(defString).not.toContain('"authentication"')
+    expect(defString).toContain('DeleteEmail_V2')
+    expect(defString).toContain('@{string(')
   })
 })
 
@@ -304,5 +334,51 @@ describe('Outlook sync RSS feed builder and route', () => {
     expect((items[1] as { eventPayload: { showAs: string } }).eventPayload.showAs).toBe('oof')
     expect(xml).not.toContain('Partner')
     expect(xml).not.toContain('Zahnarzt')
+  })
+
+  it('serves JSON sync attachment payload via /api/calendar/[token]/sync.json', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-01T12:00:00Z'))
+    user.getUserByToken.mockResolvedValue({
+      id: 'user-99',
+      name: 'Anna',
+      preferences: { feedCategories: ['Holiday'], feedIncludeVacationTitles: false },
+      vacations: [
+        {
+          id: 'v1',
+          userId: 'user-99',
+          date: new Date('2026-08-10T00:00:00Z'),
+          type: 'vacation',
+          title: 'Privat',
+          year: 2026,
+          createdAt: new Date('2026-06-01T00:00:00Z'),
+          updatedAt: new Date('2026-06-01T00:00:00Z'),
+        },
+      ],
+    })
+
+    const res = await getSyncJson(
+      new Request(`http://localhost/api/calendar/${token}/sync.json`),
+      { params: Promise.resolve({ token }) },
+    )
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-disposition')).toContain('urlaubsplaner-sync.json')
+    const parsed = JSON.parse(await res.text())
+    expect(Array.isArray(parsed)).toBe(true)
+    expect(parsed).toHaveLength(2)
+    expect(parsed[0].kind).toBe('config')
+    expect(parsed[0].categories).toEqual(['Holiday'])
+    expect(parsed[1].kind).toBe('event')
+    expect(parsed[1].eventPayload.categories).toEqual(['Holiday'])
+
+    const directJson = JSON.parse(
+      createOutlookSyncJson({
+        feedName: 'Test',
+        syncScope: 'up-main-user-99',
+        entries: [],
+        calendarOptions: { categories: [] },
+      }),
+    )
+    expect(directJson[0].kind).toBe('config')
   })
 })

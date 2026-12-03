@@ -10,14 +10,21 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Mail,
   Plus,
+  Send,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { useLanguage } from '@/components/i18n/language-provider'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { FeedEventMetadataFields } from '@/components/calendar/feed-event-metadata-fields'
-import { buildPowerAutomatePackageZip, OUTLOOK_CATEGORY_COLOR_PRESETS } from '@/lib/outlook-sync'
+import {
+  buildPowerAutomateOutlookEmailPackageZip,
+  buildPowerAutomatePackageZip,
+  OUTLOOK_CATEGORY_COLOR_PRESETS,
+} from '@/lib/outlook-sync'
 import type {
   CalendarBusyStatus,
   CalendarFeedSubscription,
@@ -38,6 +45,7 @@ interface OutlookSyncCardProps {
 
 type DateWindowPreset = 'default' | 'future' | 'all'
 type IntervalHours = 1 | 3 | 6 | 12 | 24
+type SyncTransportMode = 'outlook_email' | 'rss'
 
 export function OutlookSyncCard({
   calendarToken,
@@ -60,23 +68,52 @@ export function OutlookSyncCard({
   }, [feeds])
 
   const [expanded, setExpanded] = useState(defaultExpanded)
+  const [syncMode, setSyncMode] = useState<SyncTransportMode>('outlook_email')
   const [selectedTarget, setSelectedTarget] = useState<string>(defaultFeedId)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copiedRss, setCopiedRss] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
+  const [smtpReady, setSmtpReady] = useState<boolean | null>(null)
+  const [workEmail, setWorkEmail] = useState('')
+  const [sendingEmail, setSendingEmail] = useState(false)
+  const [emailSuccess, setEmailSuccess] = useState('')
 
   // Power Automate flow options
   const [ensureCategories, setEnsureCategories] = useState(true)
   const [categoryColor, setCategoryColor] = useState('preset7')
   const [reminder, setReminder] = useState(false)
   const [syncNotes, setSyncNotes] = useState(false)
+  const [deleteEmailAfterSync, setDeleteEmailAfterSync] = useState(true)
   const [intervalHours, setIntervalHours] = useState<IntervalHours>(6)
   const [dateWindow, setDateWindow] = useState<DateWindowPreset>('default')
   const [flowDisplayName, setFlowDisplayName] = useState('Urlaubsplaner → Outlook Kalender Sync')
   const [customBaseUrl, setCustomBaseUrl] = useState('')
   const [showServerUrlField, setShowServerUrlField] = useState(false)
+
+  useEffect(() => {
+    if (!expanded || smtpReady !== null) return
+    let cancelled = false
+    fetch('/api/calendar/outlook-sync-email')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!cancelled && data && typeof data.smtpReady === 'boolean') {
+          setSmtpReady(data.smtpReady)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [expanded, smtpReady])
+
+  useEffect(() => {
+    const profileEmail = queryClient.getQueryData<UserProfile>(['profile'])?.email
+    if (profileEmail && !workEmail) {
+      setWorkEmail(profileEmail)
+    }
+  }, [queryClient, workEmail])
 
   useEffect(() => {
     if (selectedTarget !== 'main' && !feeds.some(f => f.id === selectedTarget)) {
@@ -103,8 +140,7 @@ export function OutlookSyncCard({
   const effectiveBaseUrl = (customBaseUrl.trim() || origin).replace(/\/+$/, '')
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(effectiveBaseUrl)
 
-  const feedRssUrl = useMemo(() => {
-    if (!activeToken || !effectiveBaseUrl) return ''
+  const syncQueryString = useMemo(() => {
     const params = new URLSearchParams()
     params.set('ensureCategories', ensureCategories ? '1' : '0')
     if (ensureCategories) params.set('categoryColor', categoryColor)
@@ -121,8 +157,18 @@ export function OutlookSyncCard({
       params.set('pastDays', 'all')
       params.set('futureDays', 'all')
     }
-    return `${effectiveBaseUrl}/api/calendar/${activeToken}/feed.rss?${params.toString()}`
-  }, [activeToken, effectiveBaseUrl, ensureCategories, categoryColor, reminder, syncNotes, dateWindow])
+    return params.toString()
+  }, [ensureCategories, categoryColor, reminder, syncNotes, dateWindow])
+
+  const feedRssUrl = useMemo(() => {
+    if (!activeToken || !effectiveBaseUrl) return ''
+    return `${effectiveBaseUrl}/api/calendar/${activeToken}/feed.rss?${syncQueryString}`
+  }, [activeToken, effectiveBaseUrl, syncQueryString])
+
+  const syncJsonUrl = useMemo(() => {
+    if (!activeToken || !origin) return ''
+    return `${origin}/api/calendar/${activeToken}/sync.json?${syncQueryString}`
+  }, [activeToken, origin, syncQueryString])
 
   async function patchCustomFeed(id: string, patch: Record<string, unknown>) {
     setBusy(true)
@@ -214,23 +260,64 @@ export function OutlookSyncCard({
   }
 
   function handleDownloadPackage() {
-    if (!feedRssUrl) return
-    const zipBytes = buildPowerAutomatePackageZip({
-      feedRssUrl,
-      flowDisplayName,
-      intervalHours,
-    })
+    if (syncMode === 'rss' && !feedRssUrl) return
+    const zipBytes = syncMode === 'outlook_email'
+      ? buildPowerAutomateOutlookEmailPackageZip({
+          flowDisplayName,
+          deleteEmailAfterSync,
+        })
+      : buildPowerAutomatePackageZip({
+          feedRssUrl,
+          flowDisplayName,
+          intervalHours,
+        })
     const copy = new Uint8Array(zipBytes.byteLength)
     copy.set(zipBytes)
     const blob = new Blob([copy.buffer], { type: 'application/zip' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'urlaubsplaner-outlook-sync.zip'
+    a.download = syncMode === 'outlook_email'
+      ? 'urlaubsplaner-outlook-email-sync.zip'
+      : 'urlaubsplaner-outlook-sync.zip'
     a.click()
     URL.revokeObjectURL(url)
     setDownloaded(true)
     setTimeout(() => setDownloaded(false), 3500)
+  }
+
+  async function handleSendSyncEmail() {
+    setSendingEmail(true)
+    setError('')
+    setEmailSuccess('')
+    try {
+      const res = await fetch('/api/calendar/outlook-sync-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          feedId: selectedTarget,
+          toEmail: workEmail.trim(),
+          ensureCategories,
+          categoryColor,
+          reminder,
+          includeNotes: syncNotes,
+          pastDays: dateWindow === 'future' ? 0 : dateWindow === 'all' ? 'all' : 60,
+          futureDays: dateWindow === 'all' ? 'all' : 730,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || t('Sync-E-Mail konnte nicht gesendet werden.', 'Could not send sync email.'))
+      setEmailSuccess(
+        t(
+          `Sync-E-Mail mit ${data.eventCount} Termin(en) an ${data.sentTo} gesendet! Power Automate aktualisiert deinen Outlook-Kalender in Kürze.`,
+          `Sync email with ${data.eventCount} event(s) sent to ${data.sentTo}! Power Automate will update your Outlook calendar shortly.`,
+        ),
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('Versand fehlgeschlagen.', 'Failed to send.'))
+    } finally {
+      setSendingEmail(false)
+    }
   }
 
   async function copyRssUrl() {
@@ -366,28 +453,78 @@ export function OutlookSyncCard({
           </div>
 
           {/* Power Automate Flow Package Settings */}
-          <div className="rounded-lg border bg-background/80 p-3 space-y-2.5">
+          <div className="rounded-lg border bg-background/80 p-3 space-y-3">
             <div className="font-semibold text-foreground">
-              {t('3. Power-Automate-Paket konfigurieren & herunterladen', '3. Configure & download Power Automate package')}
+              {t('3. Sync-Verfahren & Power-Automate-Paket', '3. Sync method & Power Automate package')}
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className="font-medium text-foreground block">
-                  {t('Sync-Intervall', 'Sync interval')}
-                </span>
-                <select
-                  value={intervalHours}
-                  onChange={e => setIntervalHours(Number(e.target.value) as IntervalHours)}
-                  className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                >
-                  <option value={1}>{t('Jede Stunde', 'Every hour')}</option>
-                  <option value={3}>{t('Alle 3 Stunden', 'Every 3 hours')}</option>
-                  <option value={6}>{t('Alle 6 Stunden (Empfohlen)', 'Every 6 hours (recommended)')}</option>
-                  <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
-                  <option value={24}>{t('Einmal täglich (alle 24 Std.)', 'Once daily (every 24h)')}</option>
-                </select>
-              </label>
+              <button
+                type="button"
+                onClick={() => setSyncMode('outlook_email')}
+                className={`rounded-lg border p-2.5 text-left transition-colors ${
+                  syncMode === 'outlook_email'
+                    ? 'border-primary bg-primary/10'
+                    : 'bg-card hover:bg-muted/40'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>{t('Nur Outlook (1-Connector E-Mail-Sync)', 'Outlook only (1-connector email sync)')}</span>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {t(
+                    'Empfohlen für Firmen: Nutzt ausschließlich Office 365 Outlook – wird nie durch DLP-Richtlinien wie „Personal Productivity“ blockiert.',
+                    'Recommended for companies: Uses only Office 365 Outlook — never blocked by DLP policies like "Personal Productivity".',
+                  )}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSyncMode('rss')}
+                className={`rounded-lg border p-2.5 text-left transition-colors ${
+                  syncMode === 'rss'
+                    ? 'border-primary bg-primary/10'
+                    : 'bg-card hover:bg-muted/40'
+                }`}
+              >
+                <div className="font-semibold text-foreground">
+                  {t('RSS-Feed (Zeitplan-Abruf)', 'RSS feed (scheduled polling)')}
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {t(
+                    'Pollt automatisch im Hintergrund – funktioniert nur, wenn der RSS-Connector in eurer Power-Automate-Umgebung nicht per DLP gesperrt ist.',
+                    'Polls automatically in the background — only works if the RSS connector is not blocked by DLP in your tenant.',
+                  )}
+                </p>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {syncMode === 'rss' ? (
+                <label className="space-y-1">
+                  <span className="font-medium text-foreground block">
+                    {t('Sync-Intervall', 'Sync interval')}
+                  </span>
+                  <select
+                    value={intervalHours}
+                    onChange={e => setIntervalHours(Number(e.target.value) as IntervalHours)}
+                    className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
+                  >
+                    <option value={1}>{t('Jede Stunde', 'Every hour')}</option>
+                    <option value={3}>{t('Alle 3 Stunden', 'Every 3 hours')}</option>
+                    <option value={6}>{t('Alle 6 Stunden (Empfohlen)', 'Every 6 hours (recommended)')}</option>
+                    <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
+                    <option value={24}>{t('Einmal täglich (alle 24 Std.)', 'Once daily (every 24h)')}</option>
+                  </select>
+                </label>
+              ) : (
+                <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-1.5">
+                  <span>{t('Sync-E-Mail nach Abgleich automatisch löschen', 'Auto-delete sync email after processing')}</span>
+                  <Switch checked={deleteEmailAfterSync} onCheckedChange={setDeleteEmailAfterSync} />
+                </label>
+              )}
 
               <label className="space-y-1">
                 <span className="font-medium text-foreground block">
@@ -451,7 +588,7 @@ export function OutlookSyncCard({
               </label>
             </div>
 
-            {(isLocalhost || showServerUrlField) && (
+            {syncMode === 'rss' && (isLocalhost || showServerUrlField) && (
               <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5">
                 <span className="font-medium text-foreground block">
                   {t('Öffentliche Server-URL (für Power Automate Cloud)', 'Public server URL (for Power Automate Cloud)')}
@@ -474,7 +611,7 @@ export function OutlookSyncCard({
               </div>
             )}
 
-            {!isLocalhost && !showServerUrlField && (
+            {syncMode === 'rss' && !isLocalhost && !showServerUrlField && (
               <button
                 type="button"
                 onClick={() => setShowServerUrlField(true)}
@@ -488,31 +625,86 @@ export function OutlookSyncCard({
               <Button
                 type="button"
                 onClick={handleDownloadPackage}
-                disabled={!feedRssUrl}
+                disabled={syncMode === 'rss' && !feedRssUrl}
                 className="flex-1 sm:flex-none"
               >
                 {downloaded ? <Check className="h-4 w-4 mr-1.5" /> : <Download className="h-4 w-4 mr-1.5" />}
                 {downloaded
                   ? t('Paket heruntergeladen!', 'Package downloaded!')
-                  : t('Power-Automate-Paket (.zip) herunterladen', 'Download Power Automate package (.zip)')}
+                  : syncMode === 'outlook_email'
+                    ? t('Power-Automate-Paket (.zip, nur Outlook) herunterladen', 'Download Power Automate package (.zip, Outlook only)')
+                    : t('Power-Automate-Paket (.zip) herunterladen', 'Download Power Automate package (.zip)')}
               </Button>
-              <Button type="button" variant="outline" onClick={() => void copyRssUrl()} disabled={!feedRssUrl}>
-                {copiedRss ? <Check className="h-4 w-4 mr-1.5 text-emerald-600" /> : <Copy className="h-4 w-4 mr-1.5" />}
-                {copiedRss ? t('Sync-URL kopiert!', 'Sync URL copied!') : t('Sync-URL kopieren', 'Copy sync URL')}
-              </Button>
+              {syncMode === 'rss' ? (
+                <Button type="button" variant="outline" onClick={() => void copyRssUrl()} disabled={!feedRssUrl}>
+                  {copiedRss ? <Check className="h-4 w-4 mr-1.5 text-emerald-600" /> : <Copy className="h-4 w-4 mr-1.5" />}
+                  {copiedRss ? t('Sync-URL kopiert!', 'Sync URL copied!') : t('Sync-URL kopieren', 'Copy sync URL')}
+                </Button>
+              ) : (
+                syncJsonUrl && (
+                  <Button asChild variant="outline">
+                    <a href={syncJsonUrl} download="urlaubsplaner-sync.json">
+                      <Download className="h-4 w-4 mr-1.5" />
+                      {t('Sync-Datei (.json) herunterladen', 'Download sync file (.json)')}
+                    </a>
+                  </Button>
+                )
+              )}
             </div>
 
-            <div className="space-y-1">
-              <span className="text-[11px] text-muted-foreground block">
-                {t('Verwendeter Sync-Feed (Änderungen an Kategorien oder Urlaubstagen wirken automatisch ohne Neu-Import):', 'Sync feed used (changes to categories or vacation days take effect automatically without re-importing):')}
-              </span>
-              <input
-                readOnly
-                aria-label={t('Outlook Sync Feed URL', 'Outlook sync feed URL')}
-                value={feedRssUrl}
-                className="min-h-8 w-full rounded-md border bg-muted px-2.5 font-mono text-[11px]"
-              />
-            </div>
+            {syncMode === 'outlook_email' ? (
+              <div className="space-y-2 rounded-md border bg-card/60 p-2.5">
+                <div className="flex items-center gap-1.5 font-medium text-foreground">
+                  <Mail className="h-3.5 w-3.5 text-primary" />
+                  <span>{t('Sync auslösen (Urlaubsstand an Arbeits-Outlook senden)', 'Trigger sync (send vacation plan to work Outlook)')}</span>
+                </div>
+                {smtpReady ? (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="email"
+                      value={workEmail}
+                      onChange={e => setWorkEmail(e.target.value)}
+                      placeholder={t('dein.name@firma.de', 'your.name@company.com')}
+                      className="min-h-8 flex-1 rounded-lg border bg-background px-2.5 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={sendingEmail || !workEmail.trim()}
+                      onClick={() => void handleSendSyncEmail()}
+                      className="h-8 text-xs shrink-0"
+                    >
+                      <Send className="h-3.5 w-3.5 mr-1.5" />
+                      {sendingEmail ? t('Wird gesendet…', 'Sending…') : t('Jetzt an Outlook senden', 'Send to Outlook now')}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    {t(
+                      'Klicke auf „Sync-Datei (.json) herunterladen“ und sende sie kurz als E-Mail mit Betreff „[Urlaubsplaner-Sync]“ an deine Arbeits-E-Mail-Adresse (wenn auf dem Server SMTP aktiviert ist, erscheint hier zusätzlich ein 1-Klick-Versand-Button).',
+                      'Click "Download sync file (.json)" and email it to your work address with subject "[Urlaubsplaner-Sync]" (if SMTP is enabled on the server, a 1-click send button appears here).',
+                    )}
+                  </p>
+                )}
+                {emailSuccess && (
+                  <p role="status" className="rounded border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                    {emailSuccess}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <span className="text-[11px] text-muted-foreground block">
+                  {t('Verwendeter Sync-Feed (Änderungen an Kategorien oder Urlaubstagen wirken automatisch ohne Neu-Import):', 'Sync feed used (changes to categories or vacation days take effect automatically without re-importing):')}
+                </span>
+                <input
+                  readOnly
+                  aria-label={t('Outlook Sync Feed URL', 'Outlook sync feed URL')}
+                  value={feedRssUrl}
+                  className="min-h-8 w-full rounded-md border bg-muted px-2.5 font-mono text-[11px]"
+                />
+              </div>
+            )}
           </div>
 
           {/* Short 4-Step Import Guide */}
@@ -545,16 +737,26 @@ export function OutlookSyncCard({
                 )}
               </li>
               <li>
-                {t(
-                  'Lade die .zip-Datei hoch, wähle bei „RSS“ und „Office 365 Outlook“ jeweils deine Verbindung aus (neu anlegen falls nötig) und klicke auf „Importieren“.',
-                  'Upload the .zip file, select your connections for "RSS" and "Office 365 Outlook" (create if needed), and click "Import".',
-                )}
+                {syncMode === 'outlook_email'
+                  ? t(
+                      'Lade die .zip-Datei hoch, wähle bei „Office 365 Outlook“ deine Verbindung aus (es wird nur dieser eine Connector benötigt!) und klicke auf „Importieren“.',
+                      'Upload the .zip file, select your "Office 365 Outlook" connection (only this single connector is needed!), and click "Import".',
+                    )
+                  : t(
+                      'Lade die .zip-Datei hoch, wähle bei „RSS“ und „Office 365 Outlook“ jeweils deine Verbindung aus (neu anlegen falls nötig) und klicke auf „Importieren“.',
+                      'Upload the .zip file, select your connections for "RSS" and "Office 365 Outlook" (create if needed), and click "Import".',
+                    )}
               </li>
               <li>
-                {t(
-                  'Öffne den importierten Flow unter „Meine Flows“ und klicke auf „Aktivieren“ (und einmal auf „Ausführen“ für den sofortigen Abgleich).',
-                  'Open the imported flow under "My flows" and click "Turn on" (and "Run" once for immediate sync).',
-                )}
+                {syncMode === 'outlook_email'
+                  ? t(
+                      'Öffne den Flow unter „Meine Flows“, klicke auf „Aktivieren“ und löse einmal „Jetzt an Outlook senden“ (oder sende dir die .json-Datei per Mail mit Betreff [Urlaubsplaner-Sync]).',
+                      'Open the flow under "My flows", click "Turn on", and click "Send to Outlook now" (or email the .json file to yourself with subject [Urlaubsplaner-Sync]).',
+                    )
+                  : t(
+                      'Öffne den importierten Flow unter „Meine Flows“ und klicke auf „Aktivieren“ (und einmal auf „Ausführen“ für den sofortigen Abgleich).',
+                      'Open the imported flow under "My flows" and click "Turn on" (and "Run" once for immediate sync).',
+                    )}
               </li>
             </ol>
             <p className="text-[11px] text-muted-foreground pt-1">
