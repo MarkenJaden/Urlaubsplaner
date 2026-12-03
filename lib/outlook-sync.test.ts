@@ -123,6 +123,7 @@ describe('Power Automate Outlook sync package (.zip)', () => {
 
     const def = JSON.parse(files.get(`Microsoft.Flow/flows/${flowGuid}/definition.json`)!)
     expect(Object.keys(def.properties.connectionReferences)).toEqual(['shared_office365'])
+    expect(def.properties.definition.triggers.When_a_new_email_arrives_V3.splitOn).toBe("@triggerOutputs()?['body/value']")
     expect(def.properties.definition.triggers.When_a_new_email_arrives_V3.inputs.host.operationId).toBe('OnNewEmailV3')
     expect(def.properties.definition.triggers.When_a_new_email_arrives_V3.inputs.parameters.subjectFilter).toBe('[Urlaubsplaner-Sync]')
 

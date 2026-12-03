@@ -889,6 +889,7 @@ export function buildPowerAutomateOutlookEmailPackageZip(options: OutlookEmailPa
         triggers: {
           When_a_new_email_arrives_V3: {
             type: 'OpenApiConnectionNotification',
+            splitOn: "@triggerOutputs()?['body/value']",
             inputs: {
               host: {
                 connectionName: 'shared_office365',
