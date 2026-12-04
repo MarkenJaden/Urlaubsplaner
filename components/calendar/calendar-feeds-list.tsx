@@ -31,6 +31,7 @@ interface CalendarFeedsListProps {
   origin: string
   locationReady: boolean
   regionLabel: string
+  embedded?: boolean
 }
 
 interface FeedPreset {
@@ -136,14 +137,17 @@ export function CalendarFeedsList({
   origin,
   locationReady,
   regionLabel,
+  embedded = true,
 }: CalendarFeedsListProps) {
   const { isEn, t } = useLanguage()
   const queryClient = useQueryClient()
   const [newName, setNewName] = useState('')
   const [creating, setCreating] = useState(false)
+  const [showCreator, setShowCreator] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [expandedId, setExpandedId] = useState<string | null>(feeds[0]?.id ?? null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [advancedFeedIds, setAdvancedFeedIds] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
 
   async function refreshProfile() {
@@ -204,6 +208,7 @@ export function CalendarFeedsList({
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || t('Kalender-Abo konnte nicht angelegt werden.', 'Could not create calendar feed.'))
       setNewName('')
+      setShowCreator(false)
       if (data.feed?.id) setExpandedId(data.feed.id)
       await refreshProfile()
     } catch (err) {
@@ -274,20 +279,37 @@ export function CalendarFeedsList({
   }
 
   return (
-    <div className="space-y-4 border-t pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <Layers className="h-4 w-4 text-primary" />
-            {t(`Separate Kalender-Abos nach Kategorien (${feeds.length})`, `Separate calendar feeds by category (${feeds.length})`)}
-          </h3>
+    <div className={`space-y-4 ${embedded ? 'border-t pt-4' : ''}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className={`flex items-center gap-2 font-semibold ${embedded ? 'text-sm' : 'text-lg'}`}>
+              <Layers className={`${embedded ? 'h-4 w-4' : 'h-5 w-5'} text-primary`} />
+              {t(`Separate Kalender-Abos (${feeds.length})`, `Separate calendar feeds (${feeds.length})`)}
+            </h3>
+            <span className="rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              {t('Optional', 'Optional')}
+            </span>
+          </div>
           <p className="text-xs text-muted-foreground">
             {t(
-              'Erstelle eigene Kalender-Links mit unterschiedlichen Filtern – z.B. um Urlaub, Schulferien oder Büro-Abwesenheiten in Google Kalender oder Outlook farblich getrennt einzuordnen.',
-              'Create separate calendar links with different filters – e.g. to color-code vacation, school holidays, or office absences separately in Google Calendar or Outlook.',
+              'Eigene Abo-Links mit separaten Filtern – z.B. um Urlaub, Schulferien oder geteilte Pläne farblich getrennt zu abonnieren.',
+              'Dedicated feed URLs with separate filters – e.g. to color-code vacation, school holidays, or shared plans separately.',
             )}
           </p>
         </div>
+        {feeds.length > 0 && (
+          <Button
+            type="button"
+            variant={showCreator ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() => setShowCreator(v => !v)}
+            className="h-9 shrink-0 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5 mr-1" />
+            {showCreator ? t('Schließen', 'Close') : t('Neues Abo', 'New feed')}
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -296,80 +318,118 @@ export function CalendarFeedsList({
         </p>
       )}
 
-      {/* Quick Presets */}
-      <div className="space-y-2">
-        <span className="text-[11px] font-medium text-muted-foreground block">
-          {t('Schnell-Vorlage hinzufügen:', 'Add quick preset:')}
-        </span>
-        <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map(preset => {
-            const presetName = isEn ? preset.enName : preset.deName
-            return (
-              <Button
-                key={preset.deName}
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={creating}
-                onClick={() => void createFeed({ ...preset, name: presetName })}
-                className="h-7 text-xs"
-              >
-                <Plus className="h-3 w-3 mr-1" />
-                {isEn ? preset.enLabel : preset.deLabel}
-              </Button>
-            )
-          })}
-          {sharedOverlays.map(ov => (
-            <Button
-              key={ov.id}
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={creating}
-              onClick={() =>
-                void createFeed({
-                  name: ov.label.slice(0, 60),
-                  includeVacations: false,
-                  includeGleittage: false,
-                  includeNotes: false,
-                  includeNoteTitles: false,
-                  includePublicHolidays: false,
-                  includeSchoolHolidays: false,
-                  includeBridgeDays: false,
-                  includeSharedOverlays: true,
-                  sharedOverlayIds: [ov.id],
-                  color: ov.color,
-                })
-              }
-              className="h-7 text-xs gap-1.5"
-            >
-              <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: ov.color }} />
-              {t(`Nur ${ov.label}`, `Only ${ov.label}`)}
-            </Button>
-          ))}
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-          <input
-            type="text"
-            maxLength={60}
-            placeholder={t('Eigener Name (z.B. Familienkalender, Vereinsplanung…)', 'Custom name (e.g. Family calendar, Team absences…)')}
-            value={newName}
-            onChange={e => setNewName(e.target.value)}
-            className="min-h-9 flex-1 rounded-lg border bg-background px-3 text-xs"
-          />
+      {feeds.length === 0 && !showCreator && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed bg-muted/20 p-4">
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'Noch keine separaten Kalender-Abos angelegt. Für die meisten Nutzer reicht das Haupt-Abo oben.',
+              'No separate calendar feeds yet. For most users, the main feed above is enough.',
+            )}
+          </p>
           <Button
             type="button"
+            variant="outline"
             size="sm"
-            disabled={creating}
-            onClick={() => void createFeed()}
-            className="h-9 w-full sm:w-auto shrink-0"
+            onClick={() => setShowCreator(true)}
+            className="h-9 shrink-0 text-xs"
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
-            {t('Kalender-Abo anlegen', 'Create calendar feed')}
+            {t('Separates Abo anlegen', 'Create separate feed')}
           </Button>
         </div>
-      </div>
+      )}
+
+      {/* Toggleable Creator */}
+      {showCreator && (
+        <div className="space-y-3 rounded-xl border bg-muted/20 p-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="text"
+              maxLength={60}
+              placeholder={t('Eigener Name (z.B. Familienkalender, Vereinsplanung…)', 'Custom name (e.g. Family calendar, Team absences…)')}
+              value={newName}
+              onChange={e => setNewName(e.target.value)}
+              className="min-h-9 flex-1 rounded-lg border bg-background px-3 text-xs"
+            />
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                disabled={creating}
+                onClick={() => void createFeed()}
+                className="h-9 flex-1 sm:flex-none"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" />
+                {t('Anlegen', 'Create')}
+              </Button>
+              {feeds.length === 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowCreator(false)}
+                  className="h-9 text-xs"
+                >
+                  {t('Abbrechen', 'Cancel')}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 border-t pt-3">
+            <span className="text-[11px] font-medium text-muted-foreground block">
+              {t('Oder Schnell-Vorlage wählen:', 'Or choose a quick preset:')}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESETS.map(preset => {
+                const presetName = isEn ? preset.enName : preset.deName
+                return (
+                  <Button
+                    key={preset.deName}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={creating}
+                    onClick={() => void createFeed({ ...preset, name: presetName })}
+                    className="h-7 text-xs"
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    {isEn ? preset.enLabel : preset.deLabel}
+                  </Button>
+                )
+              })}
+              {sharedOverlays.map(ov => (
+                <Button
+                  key={ov.id}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={creating}
+                  onClick={() =>
+                    void createFeed({
+                      name: ov.label.slice(0, 60),
+                      includeVacations: false,
+                      includeGleittage: false,
+                      includeNotes: false,
+                      includeNoteTitles: false,
+                      includePublicHolidays: false,
+                      includeSchoolHolidays: false,
+                      includeBridgeDays: false,
+                      includeSharedOverlays: true,
+                      sharedOverlayIds: [ov.id],
+                      color: ov.color,
+                    })
+                  }
+                  className="h-7 text-xs gap-1.5"
+                >
+                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: ov.color }} />
+                  {t(`Nur ${ov.label}`, `Only ${ov.label}`)}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Existing Custom Feeds */}
       {feeds.length > 0 && (
@@ -384,6 +444,7 @@ export function CalendarFeedsList({
               ? `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feedUrl)}&name=${encodeURIComponent(`${t('Urlaubsplaner', 'Vacation Planner')} – ${feed.name}`)}`
               : ''
             const isExpanded = expandedId === feed.id
+            const isAdvancedOpen = Boolean(advancedFeedIds[feed.id])
 
             const activeTags: string[] = []
             if (feed.includeVacations) activeTags.push(t('🌴 Urlaub', '🌴 Vacation'))
@@ -398,26 +459,48 @@ export function CalendarFeedsList({
               activeTags.push(`🏷️ ${feed.categories.join(', ')}`)
             }
 
+            const advancedCount = [
+              Array.isArray(feed.categories) && feed.categories.length > 0,
+              Boolean(feed.busyStatus),
+              Boolean(feed.sensitivity),
+              feed.includeVacationTitles === false,
+              Boolean(feed.customSummary),
+              Boolean(feed.color),
+            ].filter(Boolean).length
+
             return (
-              <div key={feed.id} className="rounded-xl border bg-background/70 p-3 space-y-3">
+              <div key={feed.id} className="rounded-xl border bg-background/70 p-3 sm:p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setExpandedId(isExpanded ? null : feed.id)}
-                    className="flex items-center gap-2 text-left font-medium text-sm hover:text-primary"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium hover:text-primary"
                   >
-                    {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                    <span>{feed.name}</span>
-                    <span className="text-[11px] font-normal text-muted-foreground">
-                      ({activeTags.length > 0 ? activeTags.join(', ') : t('Leer', 'Empty')})
-                    </span>
+                    {isExpanded ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
+                    <span className="truncate font-semibold">{feed.name}</span>
+                    {activeTags.length > 0 ? (
+                      <span className="hidden sm:inline-flex flex-wrap gap-1">
+                        {activeTags.map(tag => (
+                          <span
+                            key={tag}
+                            className="rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-normal text-muted-foreground">
+                        ({t('Leer', 'Empty')})
+                      </span>
+                    )}
                   </button>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-7 px-2 text-xs"
+                      className="h-8 px-2.5 text-xs"
                       onClick={() => void copyFeedUrl(feed.id, feedUrl)}
                     >
                       {copiedId === feed.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
@@ -429,7 +512,7 @@ export function CalendarFeedsList({
                       size="sm"
                       disabled={busyId === feed.id}
                       onClick={() => void deleteFeed(feed.id, feed.name)}
-                      className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
                       aria-label={t(`Kalender-Abo ${feed.name} löschen`, `Delete calendar feed ${feed.name}`)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -437,8 +520,21 @@ export function CalendarFeedsList({
                   </div>
                 </div>
 
+                {activeTags.length > 0 && !isExpanded && (
+                  <div className="flex flex-wrap gap-1 sm:hidden">
+                    {activeTags.map(tag => (
+                      <span
+                        key={tag}
+                        className="rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {isExpanded && (
-                  <div className="space-y-3 border-t pt-3 text-xs">
+                  <div className="space-y-4 border-t pt-3 text-xs">
                     <label className="block space-y-1 font-medium">
                       {t('Name des Kalender-Abos', 'Calendar feed name')}
                       <input
@@ -455,70 +551,80 @@ export function CalendarFeedsList({
                       />
                     </label>
 
-                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
                         <span>🌴 {t('Urlaubstage', 'Vacation days')}</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includeVacations}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeVacations: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
                         <span>⏰ {t('Gleittage', 'Flex days')}</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includeGleittage}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeGleittage: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>✨ {t('Sonderurlaub / Frei', 'Special leave')}</span>
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
+                        <span>✨ {t('Sonderurlaub', 'Special leave')}</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includeSpecial ?? true}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeSpecial: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>📝 {t('Meine Notizen', 'My notes')}</span>
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
+                        <span>📝 {t('Eigene Notizen', 'My notes')}</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includeNotes}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeNotes: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>🔒 {t('Notiz-Texte zeigen', 'Show note texts')}</span>
-                        <Switch
-                          checked={feed.includeNoteTitles}
-                          disabled={!feed.includeNotes}
-                          onCheckedChange={checked => void updateFeed(feed.id, { includeNoteTitles: checked })}
-                        />
-                      </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
+                      {feed.includeNotes && (
+                        <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-1.5 sm:col-span-2">
+                          <span>🔒 {t('Notiz-Texte anzeigen', 'Show note texts')}</span>
+                          <Switch
+                            className="shrink-0"
+                            checked={feed.includeNoteTitles}
+                            onCheckedChange={checked => void updateFeed(feed.id, { includeNoteTitles: checked })}
+                          />
+                        </label>
+                      )}
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
                         <span>🎉 {t('Feiertage', 'Public holidays')} ({regionLabel})</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includePublicHolidays}
                           disabled={!locationReady}
                           onCheckedChange={checked => void updateFeed(feed.id, { includePublicHolidays: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
                         <span>🏫 {t('Schulferien', 'School holidays')} ({regionLabel})</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includeSchoolHolidays}
                           disabled={!locationReady}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeSchoolHolidays: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                        <span>🌉 {t('Brückentag-Empfehlungen', 'Bridge day recommendations')}</span>
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
+                        <span>🌉 {t('Brückentage', 'Bridge days')}</span>
                         <Switch
+                          className="shrink-0"
                           checked={feed.includeBridgeDays}
                           disabled={!locationReady}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeBridgeDays: checked })}
                         />
                       </label>
-                      <label className="flex min-h-9 items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1 sm:col-span-2">
-                        <span>🤝 {t('Geteilte Pläne einbeziehen', 'Include shared plans')} ({sharedOverlays.length})</span>
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-3 py-1.5">
+                        <span>🤝 {t('Geteilte Pläne', 'Shared plans')} ({sharedOverlays.length})</span>
                         <Switch
+                          className="shrink-0"
                           checked={Boolean(feed.includeSharedOverlays)}
                           disabled={sharedOverlays.length === 0}
                           onCheckedChange={checked => void updateFeed(feed.id, { includeSharedOverlays: checked })}
@@ -526,24 +632,8 @@ export function CalendarFeedsList({
                       </label>
                     </div>
 
-                    <div className="rounded-md border bg-card/70 p-2.5">
-                      <FeedEventMetadataFields
-                        categories={Array.isArray(feed.categories) ? feed.categories : []}
-                        busyStatus={feed.busyStatus}
-                        sensitivity={feed.sensitivity}
-                        includeVacationTitles={feed.includeVacationTitles ?? true}
-                        customSummary={feed.customSummary}
-                        onCategoriesChange={next => void updateFeed(feed.id, { categories: next })}
-                        onBusyStatusChange={next => void updateFeed(feed.id, { busyStatus: next })}
-                        onSensitivityChange={next => void updateFeed(feed.id, { sensitivity: next })}
-                        onIncludeVacationTitlesChange={next => void updateFeed(feed.id, { includeVacationTitles: next })}
-                        onCustomSummaryChange={next => void updateFeed(feed.id, { customSummary: next })}
-                        compact
-                      />
-                    </div>
-
                     {feed.includeSharedOverlays && sharedOverlays.length > 0 && (
-                      <div className="rounded-md border bg-card/70 p-2 space-y-1.5">
+                      <div className="rounded-lg border bg-card/70 p-2.5 space-y-1.5">
                         <span className="font-medium text-muted-foreground block">
                           {t('Ausgewählte geteilte Pläne (leer = alle aktivierten):', 'Selected shared plans (empty = all enabled):')}
                         </span>
@@ -562,7 +652,7 @@ export function CalendarFeedsList({
                                   const next = base.includes(ov.id) ? base.filter(id => id !== ov.id) : [...base, ov.id]
                                   void updateFeed(feed.id, { sharedOverlayIds: next.length > 0 ? next : null })
                                 }}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 transition-colors ${
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors ${
                                   active ? 'border-primary bg-primary/10 text-foreground font-medium' : 'border-border text-muted-foreground opacity-70'
                                 }`}
                               >
@@ -575,73 +665,116 @@ export function CalendarFeedsList({
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1.5">
-                      <span className="text-muted-foreground">
-                        {t('Kalenderfarbe (für Apple Kalender & RFC 7986 Clients):', 'Calendar color (for Apple Calendar & RFC 7986 clients):')}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          aria-label={t(`Kalenderfarbe für ${feed.name}`, `Calendar color for ${feed.name}`)}
-                          value={feed.color || '#3b82f6'}
-                          onChange={e => void updateFeed(feed.id, { color: e.target.value })}
-                          className="h-6 w-8 cursor-pointer rounded border bg-transparent p-0"
-                        />
-                        {feed.color && (
-                          <button
-                            type="button"
-                            onClick={() => void updateFeed(feed.id, { color: null })}
-                            className="text-[11px] text-muted-foreground hover:text-foreground underline"
-                          >
-                            {t('Zurücksetzen', 'Reset')}
-                          </button>
+                    <div className="space-y-2">
+                      <input
+                        readOnly
+                        aria-label={t(`Abo-Link für ${feed.name}`, `Subscription link for ${feed.name}`)}
+                        value={feedUrl}
+                        className="min-h-9 w-full rounded-lg border bg-muted px-2.5 font-mono text-[11px]"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {googleUrl && (
+                          <Button asChild size="sm" className="h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs">
+                            <a href={googleUrl} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="h-3.5 w-3.5 mr-1" /> {t('Google Kalender', 'Google Calendar')}
+                            </a>
+                          </Button>
+                        )}
+                        {webcalUrl && (
+                          <Button asChild size="sm" variant="secondary" className="h-8 text-xs">
+                            <a href={webcalUrl}>
+                              <ExternalLink className="h-3.5 w-3.5 mr-1" /> {t('Apple Kalender', 'Apple Calendar')}
+                            </a>
+                          </Button>
+                        )}
+                        {outlookUrl && (
+                          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                            <a href={outlookUrl} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="h-3.5 w-3.5 mr-1" /> Outlook.com
+                            </a>
+                          </Button>
                         )}
                       </div>
                     </div>
 
-                    <input
-                      readOnly
-                      aria-label={t(`Abo-Link für ${feed.name}`, `Subscription link for ${feed.name}`)}
-                      value={feedUrl}
-                      className="min-h-9 w-full rounded-lg border bg-muted px-2.5 font-mono text-[11px]"
-                    />
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {googleUrl && (
-                        <Button asChild size="sm" className="h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs">
-                          <a href={googleUrl} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> {t('Google Kalender', 'Google Calendar')}
-                          </a>
-                        </Button>
-                      )}
-                      {webcalUrl && (
-                        <Button asChild size="sm" variant="secondary" className="h-8 text-xs">
-                          <a href={webcalUrl}>
-                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> {t('Apple Kalender', 'Apple Calendar')}
-                          </a>
-                        </Button>
-                      )}
-                      {outlookUrl && (
-                        <Button asChild size="sm" variant="outline" className="h-8 text-xs">
-                          <a href={outlookUrl} target="_blank" rel="noopener noreferrer">
-                            <ExternalLink className="h-3.5 w-3.5 mr-1" /> Outlook.com
-                          </a>
-                        </Button>
-                      )}
-                      <Button
+                    {/* Collapsible Advanced Options per feed */}
+                    <div className="rounded-lg border bg-card/60">
+                      <button
                         type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={busyId === feed.id}
-                        onClick={() => {
-                          if (confirm(t('Diesen Abo-Link wirklich neu generieren?', 'Really regenerate this subscription link?'))) {
-                            void updateFeed(feed.id, { rotateToken: true })
-                          }
-                        }}
-                        className="h-8 text-xs"
+                        onClick={() =>
+                          setAdvancedFeedIds(prev => ({ ...prev, [feed.id]: !prev[feed.id] }))
+                        }
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40"
                       >
-                        <RefreshCw className="h-3.5 w-3.5 mr-1" /> {t('Link erneuern', 'Regenerate link')}
-                      </Button>
+                        <span className="flex items-center gap-2">
+                          <span>{t('Erweiterte Optionen (Kategorien, Status, Farbe)', 'Advanced options (categories, status, color)')}</span>
+                          {advancedCount > 0 && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                              {advancedCount} {t('aktiv', 'active')}
+                            </span>
+                          )}
+                        </span>
+                        {isAdvancedOpen ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
+                      </button>
+
+                      {isAdvancedOpen && (
+                        <div className="space-y-3 border-t p-3">
+                          <FeedEventMetadataFields
+                            categories={Array.isArray(feed.categories) ? feed.categories : []}
+                            busyStatus={feed.busyStatus}
+                            sensitivity={feed.sensitivity}
+                            includeVacationTitles={feed.includeVacationTitles ?? true}
+                            customSummary={feed.customSummary}
+                            onCategoriesChange={next => void updateFeed(feed.id, { categories: next })}
+                            onBusyStatusChange={next => void updateFeed(feed.id, { busyStatus: next })}
+                            onSensitivityChange={next => void updateFeed(feed.id, { sensitivity: next })}
+                            onIncludeVacationTitlesChange={next => void updateFeed(feed.id, { includeVacationTitles: next })}
+                            onCustomSummaryChange={next => void updateFeed(feed.id, { customSummary: next })}
+                            compact
+                          />
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5">
+                            <span className="text-muted-foreground">
+                              {t('Kalenderfarbe (für Apple Kalender & RFC 7986 Clients):', 'Calendar color (for Apple Calendar & RFC 7986 clients):')}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="color"
+                                aria-label={t(`Kalenderfarbe für ${feed.name}`, `Calendar color for ${feed.name}`)}
+                                value={feed.color || '#3b82f6'}
+                                onChange={e => void updateFeed(feed.id, { color: e.target.value })}
+                                className="h-6 w-8 cursor-pointer rounded border bg-transparent p-0"
+                              />
+                              {feed.color && (
+                                <button
+                                  type="button"
+                                  onClick={() => void updateFeed(feed.id, { color: null })}
+                                  className="text-[11px] text-muted-foreground hover:text-foreground underline"
+                                >
+                                  {t('Zurücksetzen', 'Reset')}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={busyId === feed.id}
+                              onClick={() => {
+                                if (confirm(t('Diesen Abo-Link wirklich neu generieren?', 'Really regenerate this subscription link?'))) {
+                                  void updateFeed(feed.id, { rotateToken: true })
+                                }
+                              }}
+                              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5 mr-1" /> {t('Link erneuern', 'Regenerate link')}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

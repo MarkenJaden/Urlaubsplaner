@@ -18,6 +18,7 @@ interface FeedEventMetadataFieldsProps {
   onIncludeVacationTitlesChange: (next: boolean) => void
   onCustomSummaryChange: (next: string | null) => void
   compact?: boolean
+  hideCategories?: boolean
   defaultBusyLabel?: { de: string; en: string }
   defaultSensitivityLabel?: { de: string; en: string }
 }
@@ -34,6 +35,7 @@ export function FeedEventMetadataFields({
   onIncludeVacationTitlesChange,
   onCustomSummaryChange,
   compact = false,
+  hideCategories = false,
   defaultBusyLabel = { de: 'Standard (Client-Standard)', en: 'Default (calendar client default)' },
   defaultSensitivityLabel = { de: 'Standard (Normal)', en: 'Default (Normal)' },
 }: FeedEventMetadataFieldsProps) {
@@ -48,22 +50,24 @@ export function FeedEventMetadataFields({
 
   return (
     <div className="space-y-3 text-xs">
-      <div className="space-y-1">
-        <span className="font-medium text-foreground block">
-          {t('Outlook- / Kalender-Kategorien (optional, beliebig anpassbar)', 'Outlook / calendar categories (optional, fully customizable)')}
-        </span>
-        <CategoryTagsInput
-          value={categories}
-          onChange={onCategoriesChange}
-          compact={compact}
-        />
-        <p className="text-[11px] text-muted-foreground">
-          {t(
-            'Werden jedem eigenen Urlaubs-, Gleit- und Sonderurlaubs-Termin zugewiesen (z.B. um Firmen-Regeln für Gruppenkalender auszulösen). Leer lassen = keine Kategorie.',
-            'Assigned to each of your vacation, flex, and special leave events (e.g. to trigger company rules for team calendars). Leave empty for no category.',
-          )}
-        </p>
-      </div>
+      {!hideCategories && (
+        <div className="space-y-1">
+          <span className="font-medium text-foreground block">
+            {t('Outlook- / Kalender-Kategorien (optional, beliebig anpassbar)', 'Outlook / calendar categories (optional, fully customizable)')}
+          </span>
+          <CategoryTagsInput
+            value={categories}
+            onChange={onCategoriesChange}
+            compact={compact}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            {t(
+              'Werden jedem eigenen Urlaubs-, Gleit- und Sonderurlaubs-Termin zugewiesen (z.B. um Firmen-Regeln für Gruppenkalender auszulösen). Leer lassen = keine Kategorie.',
+              'Assigned to each of your vacation, flex, and special leave events (e.g. to trigger company rules for team calendars). Leave empty for no category.',
+            )}
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="space-y-1">

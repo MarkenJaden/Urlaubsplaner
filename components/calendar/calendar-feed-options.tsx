@@ -25,15 +25,7 @@ export function CalendarFeedOptions({
   compact = false,
 }: CalendarFeedOptionsProps) {
   const { t } = useLanguage()
-  const [showAdvanced, setShowAdvanced] = useState(
-    Boolean(
-      (prefs.feedCategories && prefs.feedCategories.length > 0) ||
-        prefs.feedBusyStatus ||
-        prefs.feedSensitivity ||
-        prefs.feedCustomSummary ||
-        prefs.feedIncludeVacationTitles === false,
-    ),
-  )
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const includeVacations = prefs.feedIncludeVacations ?? true
   const includeGleittage = prefs.feedIncludeGleittage ?? true
   const includeSpecial = prefs.feedIncludeSpecial ?? true
@@ -46,123 +38,117 @@ export function CalendarFeedOptions({
   const includeSharedOverlays = Boolean(prefs.feedIncludeSharedOverlays)
   const selectedSharedIds = prefs.feedSharedOverlayIds ?? []
 
+  const advancedParts: string[] = []
+  if ((prefs.feedCategories?.length ?? 0) > 0) advancedParts.push(prefs.feedCategories!.join(', '))
+  if (prefs.feedBusyStatus) advancedParts.push(prefs.feedBusyStatus.toUpperCase())
+  if (prefs.feedSensitivity) advancedParts.push(prefs.feedSensitivity === 'private' ? t('Privat', 'Private') : t('Normal', 'Normal'))
+  if (prefs.feedIncludeVacationTitles === false) advancedParts.push(t('ohne Titel', 'no titles'))
+  if (prefs.feedCustomSummary) advancedParts.push(prefs.feedCustomSummary)
+
   const itemClass = compact
-    ? 'flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5'
-    : 'flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm'
+    ? 'flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1.5 leading-snug'
+    : 'flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border bg-background/60 px-3 py-2 text-sm leading-snug'
 
   return (
-    <div className="space-y-2">
-      <div className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${compact ? 'text-xs' : 'text-sm'}`}>
-        <label className={itemClass}>
-          <span>🌴 {t('Urlaubstage', 'Vacation days')}</span>
-          <Switch
-            checked={includeVacations}
-            onCheckedChange={checked => onUpdate({ feedIncludeVacations: checked })}
-          />
-        </label>
-        <label className={itemClass}>
-          <span>⏰ {t('Gleittage', 'Flex days')}</span>
-          <Switch
-            checked={includeGleittage}
-            onCheckedChange={checked => onUpdate({ feedIncludeGleittage: checked })}
-          />
-        </label>
-        <label className={itemClass}>
-          <span>✨ {t('Sonderurlaub / Frei', 'Special leave')}</span>
-          <Switch
-            checked={includeSpecial}
-            onCheckedChange={checked => onUpdate({ feedIncludeSpecial: checked })}
-          />
-        </label>
-        <label className={itemClass}>
-          <span>📝 {t('Meine Notizen', 'My notes')}</span>
-          <Switch
-            checked={includeNotes}
-            onCheckedChange={checked => onUpdate({ feedIncludeNotes: checked })}
-          />
-        </label>
-        <label className={itemClass}>
-          <span>🔒 {t('Notiz-Texte zeigen', 'Show note texts')}</span>
-          <Switch
-            checked={includeNoteTitles}
-            disabled={!includeNotes}
-            onCheckedChange={checked => onUpdate({ feedIncludeNoteTitles: checked })}
-          />
-        </label>
-        <label className={itemClass}>
-          <span>🎉 {t('Feiertage', 'Public holidays')} ({regionLabel})</span>
-          <Switch
-            checked={includePublic}
-            disabled={!locationReady}
-            onCheckedChange={checked => onUpdate({ feedIncludePublicHolidays: checked })}
-          />
-        </label>
-        <label className={itemClass}>
-          <span>🏫 {t('Schulferien', 'School holidays')} ({regionLabel})</span>
-          <Switch
-            checked={includeSchool}
-            disabled={!locationReady}
-            onCheckedChange={checked => onUpdate({ feedIncludeSchoolHolidays: checked })}
-          />
-        </label>
-        <label className={`${itemClass}`}>
-          <span>🌉 {t('Brückentag-Empfehlungen', 'Bridge day recommendations')} ({regionLabel})</span>
-          <Switch
-            checked={includeBridge}
-            disabled={!locationReady}
-            onCheckedChange={checked => onUpdate({ feedIncludeBridgeDays: checked })}
-          />
-        </label>
-        <label className={`${itemClass} sm:col-span-2`}>
-          <span>🤝 {t('Geteilte Pläne einbeziehen', 'Include shared plans')} ({sharedOverlays.length})</span>
-          <Switch
-            checked={includeSharedOverlays}
-            disabled={sharedOverlays.length === 0}
-            onCheckedChange={checked => onUpdate({ feedIncludeSharedOverlays: checked })}
-          />
-        </label>
+    <div className="space-y-4">
+      {/* Group 1: Your Entries */}
+      <div className="space-y-2">
+        <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {t('Deine Einträge', 'Your entries')}
+        </span>
+        <div className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${compact ? 'text-xs' : 'text-sm'}`}>
+          <label className={itemClass}>
+            <span>🌴 {t('Urlaubstage', 'Vacation days')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includeVacations}
+              onCheckedChange={checked => onUpdate({ feedIncludeVacations: checked })}
+            />
+          </label>
+          <label className={itemClass}>
+            <span>⏰ {t('Gleittage', 'Flex days')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includeGleittage}
+              onCheckedChange={checked => onUpdate({ feedIncludeGleittage: checked })}
+            />
+          </label>
+          <label className={itemClass}>
+            <span>✨ {t('Sonderurlaub', 'Special leave')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includeSpecial}
+              onCheckedChange={checked => onUpdate({ feedIncludeSpecial: checked })}
+            />
+          </label>
+          <label className={itemClass}>
+            <span>📝 {t('Eigene Notizen', 'My notes')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includeNotes}
+              onCheckedChange={checked => onUpdate({ feedIncludeNotes: checked })}
+            />
+          </label>
+          {includeNotes && (
+            <label className={`${itemClass} sm:col-span-2 bg-muted/30`}>
+              <span>🔒 {t('Notiz-Texte anzeigen', 'Show note texts')}</span>
+              <Switch
+                className="shrink-0"
+                checked={includeNoteTitles}
+                onCheckedChange={checked => onUpdate({ feedIncludeNoteTitles: checked })}
+              />
+            </label>
+          )}
+        </div>
       </div>
 
-      <div className="rounded-md border bg-background/60">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced(v => !v)}
-          className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40"
-        >
-          <span>
-            {t(
-              'Erweiterte Termin-Optionen (Kategorien, Status & Datenschutz)',
-              'Advanced event options (categories, status & privacy)',
-            )}
-            {(prefs.feedCategories?.length ?? 0) > 0 && (
-              <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                ({prefs.feedCategories!.join(', ')})
-              </span>
-            )}
-          </span>
-          {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        </button>
-        {showAdvanced && (
-          <div className="border-t p-3">
-            <FeedEventMetadataFields
-              categories={prefs.feedCategories ?? []}
-              busyStatus={prefs.feedBusyStatus}
-              sensitivity={prefs.feedSensitivity}
-              includeVacationTitles={includeVacationTitles}
-              customSummary={prefs.feedCustomSummary}
-              onCategoriesChange={next => onUpdate({ feedCategories: next })}
-              onBusyStatusChange={next => onUpdate({ feedBusyStatus: next })}
-              onSensitivityChange={next => onUpdate({ feedSensitivity: next })}
-              onIncludeVacationTitlesChange={next => onUpdate({ feedIncludeVacationTitles: next })}
-              onCustomSummaryChange={next => onUpdate({ feedCustomSummary: next })}
-              compact={compact}
+      {/* Group 2: Region & Shared Plans */}
+      <div className="space-y-2">
+        <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {t('Region & geteilte Pläne', 'Region & shared plans')} ({regionLabel})
+        </span>
+        <div className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${compact ? 'text-xs' : 'text-sm'}`}>
+          <label className={itemClass}>
+            <span>🎉 {t('Feiertage', 'Public holidays')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includePublic}
+              disabled={!locationReady}
+              onCheckedChange={checked => onUpdate({ feedIncludePublicHolidays: checked })}
             />
-          </div>
-        )}
+          </label>
+          <label className={itemClass}>
+            <span>🏫 {t('Schulferien', 'School holidays')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includeSchool}
+              disabled={!locationReady}
+              onCheckedChange={checked => onUpdate({ feedIncludeSchoolHolidays: checked })}
+            />
+          </label>
+          <label className={itemClass}>
+            <span>🌉 {t('Brückentage', 'Bridge days')}</span>
+            <Switch
+              className="shrink-0"
+              checked={includeBridge}
+              disabled={!locationReady}
+              onCheckedChange={checked => onUpdate({ feedIncludeBridgeDays: checked })}
+            />
+          </label>
+          <label className={itemClass}>
+            <span>🤝 {t('Geteilte Pläne', 'Shared plans')} ({sharedOverlays.length})</span>
+            <Switch
+              className="shrink-0"
+              checked={includeSharedOverlays}
+              disabled={sharedOverlays.length === 0}
+              onCheckedChange={checked => onUpdate({ feedIncludeSharedOverlays: checked })}
+            />
+          </label>
+        </div>
       </div>
 
       {includeSharedOverlays && sharedOverlays.length > 0 && (
-        <div className="rounded-md border bg-background/70 p-2.5 space-y-1.5 text-xs">
+        <div className="rounded-lg border bg-muted/20 p-3 space-y-2 text-xs">
           <span className="font-medium text-muted-foreground block">
             {t('Ausgewählte geteilte Pläne (leer = alle aktivierten):', 'Selected shared plans (empty = all enabled):')}
           </span>
@@ -209,6 +195,46 @@ export function CalendarFeedOptions({
           </p>
         </div>
       )}
+
+      <div className="rounded-lg border bg-background/60">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced(v => !v)}
+          className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-xs font-medium text-foreground hover:bg-muted/40"
+        >
+          <span className="flex flex-wrap items-center gap-1.5 text-left">
+            <span>
+              {t(
+                'Erweiterte Termin-Optionen (Kategorien, Status & Datenschutz)',
+                'Advanced event options (categories, status & privacy)',
+              )}
+            </span>
+            {advancedParts.length > 0 && (
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-normal text-primary">
+                {advancedParts.join(' · ')}
+              </span>
+            )}
+          </span>
+          {showAdvanced ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
+        </button>
+        {showAdvanced && (
+          <div className="border-t p-3">
+            <FeedEventMetadataFields
+              categories={prefs.feedCategories ?? []}
+              busyStatus={prefs.feedBusyStatus}
+              sensitivity={prefs.feedSensitivity}
+              includeVacationTitles={includeVacationTitles}
+              customSummary={prefs.feedCustomSummary}
+              onCategoriesChange={next => onUpdate({ feedCategories: next })}
+              onBusyStatusChange={next => onUpdate({ feedBusyStatus: next })}
+              onSensitivityChange={next => onUpdate({ feedSensitivity: next })}
+              onIncludeVacationTitlesChange={next => onUpdate({ feedIncludeVacationTitles: next })}
+              onCustomSummaryChange={next => onUpdate({ feedCustomSummary: next })}
+              compact={compact}
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

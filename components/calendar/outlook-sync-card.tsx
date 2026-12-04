@@ -19,6 +19,7 @@ import {
 import { useLanguage } from '@/components/i18n/language-provider'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { CategoryTagsInput } from '@/components/calendar/category-tags-input'
 import { FeedEventMetadataFields } from '@/components/calendar/feed-event-metadata-fields'
 import {
   buildPowerAutomateOutlookEmailPackageZip,
@@ -43,6 +44,7 @@ interface OutlookSyncCardProps {
   origin: string
   onUpdateMainPrefs: (patch: PreferencesPatch) => void
   defaultExpanded?: boolean
+  standalone?: boolean
 }
 
 type DateWindowPreset = 'default' | 'future' | 'all'
@@ -56,6 +58,7 @@ export function OutlookSyncCard({
   origin,
   onUpdateMainPrefs,
   defaultExpanded = false,
+  standalone = false,
 }: OutlookSyncCardProps) {
   const { language, t } = useLanguage()
   const queryClient = useQueryClient()
@@ -70,6 +73,8 @@ export function OutlookSyncCard({
   }, [feeds])
 
   const [expanded, setExpanded] = useState(defaultExpanded)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showGuide, setShowGuide] = useState(() => !prefs.outlookSyncConfig?.lastSentAt)
   const [syncMode, setSyncMode] = useState<SyncTransportMode>('outlook_email')
   const [selectedTarget, setSelectedTarget] = useState<string>(defaultFeedId)
   const [creating, setCreating] = useState(false)
@@ -107,7 +112,7 @@ export function OutlookSyncCard({
   const [showServerUrlField, setShowServerUrlField] = useState(false)
 
   useEffect(() => {
-    if (!expanded || smtpReady !== null) return
+    if (!(standalone || expanded) || smtpReady !== null) return
     let cancelled = false
     fetch('/api/calendar/outlook-sync-email')
       .then(res => (res.ok ? res.json() : null))
@@ -129,7 +134,7 @@ export function OutlookSyncCard({
     return () => {
       cancelled = true
     }
-  }, [expanded, smtpReady])
+  }, [expanded, smtpReady, standalone])
 
   useEffect(() => {
     const profileEmail = queryClient.getQueryData<UserProfile>(['profile'])?.email
@@ -396,6 +401,662 @@ export function OutlookSyncCard({
     }
   }
 
+  const busyLabelMap: Record<string, string> = {
+    '': t('Abwesend', 'Out of Office'),
+    oof: t('Abwesend', 'Out of Office'),
+    busy: t('Beschäftigt', 'Busy'),
+    free: t('Frei', 'Free'),
+    tentative: t('Mit Vorbehalt', 'Tentative'),
+    workingElsewhere: t('Anderer Ort', 'Working elsewhere'),
+  }
+  const dateWindowSummary =
+    dateWindow === 'all'
+      ? t('Alle Jahre', 'All years')
+      : dateWindow === 'future'
+        ? t('Ab heute + 2 Jahre', 'Today + 2 years')
+        : t('60 Tage + 2 Jahre', '60 days + 2 years')
+  const advancedSummary = [
+    syncMode === 'outlook_email' ? t('E-Mail-Sync', 'Email sync') : 'RSS-Feed',
+    `${t('Status', 'Status')}: ${busyLabelMap[activeBusyStatus ?? ''] ?? t('Abwesend', 'Out of Office')}`,
+    dateWindowSummary,
+  ].join(' · ')
+
+  const cardClass = standalone
+    ? 'rounded-xl border bg-card p-5 sm:p-6 space-y-4'
+    : 'rounded-lg border bg-background/80 p-3 space-y-3'
+
+  const bodyContent = (
+    <div className={standalone ? 'space-y-5 text-sm' : 'space-y-3 border-t border-primary/15 pt-3 text-xs'}>
+      {error && (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+
+      {/* Card 1: What should be synced? */}
+      <section className={cardClass}>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-0.5">
+            <h3 className={standalone ? 'text-base font-semibold text-foreground' : 'text-xs font-semibold text-foreground'}>
+              {t('1. Was wird synchronisiert?', '1. What gets synced?')}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'Wähle den Feed, die gewünschten Einträge und optionale Outlook-Kategorien.',
+                'Choose the feed, included entry types, and optional Outlook categories.',
+              )}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={creating || busy}
+            onClick={() => void createDedicatedWorkFeed()}
+            className="h-8 shrink-0 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5 mr-1" />
+            {t('Eigenes Arbeits-Outlook-Abo', 'Dedicated Work Outlook feed')}
+          </Button>
+        </div>
+
+        <select
+          id="outlook-sync-feed-select"
+          aria-label={t('Abo für Outlook-Sync wählen', 'Select feed for Outlook sync')}
+          value={selectedTarget}
+          onChange={e => setSelectedTarget(e.target.value)}
+          className="min-h-10 w-full rounded-lg border bg-background px-3 text-xs"
+        >
+          <option value="main">
+            {t('Haupt-Feed (Standard-Abo)', 'Main feed (default subscription)')}
+          </option>
+          {feeds.map(f => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+              {Array.isArray(f.categories) && f.categories.length > 0 ? ` — [${f.categories.join(', ')}]` : ''}
+            </option>
+          ))}
+        </select>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background/60 px-3 py-1.5 text-xs">
+            <span>🌴 {t('Urlaub', 'Vacation')}</span>
+            <Switch
+              className="shrink-0"
+              checked={activeIncludeVacations}
+              disabled={busy}
+              onCheckedChange={checked => updateSelectedField({ includeVacations: checked })}
+            />
+          </label>
+          <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background/60 px-3 py-1.5 text-xs">
+            <span>⏰ {t('Gleittage', 'Flex days')}</span>
+            <Switch
+              className="shrink-0"
+              checked={activeIncludeGleittage}
+              disabled={busy}
+              onCheckedChange={checked => updateSelectedField({ includeGleittage: checked })}
+            />
+          </label>
+          <label className="flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background/60 px-3 py-1.5 text-xs">
+            <span>✨ {t('Sonderurlaub', 'Special leave')}</span>
+            <Switch
+              className="shrink-0"
+              checked={activeIncludeSpecial}
+              disabled={busy}
+              onCheckedChange={checked => updateSelectedField({ includeSpecial: checked })}
+            />
+          </label>
+        </div>
+
+        <div className="space-y-1.5 pt-1">
+          <span className="text-xs font-medium text-foreground block">
+            {t('Outlook-Kategorien (optional)', 'Outlook categories (optional)')}
+          </span>
+          <CategoryTagsInput
+            value={activeCategories}
+            onChange={next => updateSelectedField({ categories: next })}
+            compact
+          />
+          <p className="text-[11px] text-muted-foreground">
+            {t(
+              'Werden jedem synchronisierten Termin zugewiesen (z.B. für Gruppenkalender-Regeln). Leer = keine Kategorie.',
+              'Assigned to every synced event (e.g. for team calendar rules). Leave empty for none.',
+            )}
+          </p>
+        </div>
+      </section>
+
+      {/* Card 2: One-time Power Automate Setup */}
+      <section className={cardClass}>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-0.5">
+            <h3 className={standalone ? 'text-base font-semibold text-foreground' : 'text-xs font-semibold text-foreground'}>
+              {t('2. Einmalig in Power Automate einrichten', '2. One-time setup in Power Automate')}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'Schreibt deine Abwesenheiten direkt in deinen primären Outlook-Kalender – ohne IT-Freigabe oder Premium-Lizenz.',
+                'Writes your absences directly to your primary Outlook calendar — no IT approval or premium license required.',
+              )}
+            </p>
+          </div>
+          <a
+            href="https://make.powerautomate.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline shrink-0"
+          >
+            make.powerautomate.com <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            onClick={handleDownloadPackage}
+            disabled={syncMode === 'rss' && !feedRssUrl}
+          >
+            {downloaded ? <Check className="h-4 w-4 mr-1.5" /> : <Download className="h-4 w-4 mr-1.5" />}
+            {downloaded
+              ? t('Paket heruntergeladen!', 'Package downloaded!')
+              : syncMode === 'outlook_email'
+                ? t('Power-Automate-Paket (.zip) herunterladen', 'Download Power Automate package (.zip)')
+                : t('Power-Automate-Paket (.zip, RSS) herunterladen', 'Download Power Automate package (.zip, RSS)')}
+          </Button>
+          {syncMode === 'rss' && (
+            <Button type="button" variant="outline" onClick={() => void copyRssUrl()} disabled={!feedRssUrl}>
+              {copiedRss ? <Check className="h-4 w-4 mr-1.5 text-emerald-600" /> : <Copy className="h-4 w-4 mr-1.5" />}
+              {copiedRss ? t('Sync-URL kopiert!', 'Sync URL copied!') : t('Sync-URL kopieren', 'Copy sync URL')}
+            </Button>
+          )}
+        </div>
+
+        <div className="rounded-lg border bg-muted/20">
+          <button
+            type="button"
+            onClick={() => setShowGuide(v => !v)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40"
+          >
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              {t('Einrichtungs-Anleitung (4 Schritte)', 'Setup guide (4 steps)')}
+            </span>
+            {showGuide ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
+          </button>
+          {showGuide && (
+            <div className="space-y-2 border-t px-3 py-2.5 text-xs text-muted-foreground">
+              <ol className="list-decimal pl-4 space-y-1">
+                <li>
+                  {t(
+                    'Klicke oben auf „Power-Automate-Paket (.zip) herunterladen“.',
+                    'Click "Download Power Automate package (.zip)" above.',
+                  )}
+                </li>
+                <li>
+                  {t(
+                    'Öffne make.powerautomate.com mit deinem Arbeitskonto → „Meine Flows“ → „Importieren“ → „Paket importieren (Legacy)“.',
+                    'Open make.powerautomate.com with your work account → "My flows" → "Import" → "Import Package (Legacy)".',
+                  )}
+                </li>
+                <li>
+                  {syncMode === 'outlook_email'
+                    ? t(
+                        'Lade die .zip-Datei hoch, wähle bei „Office 365 Outlook“ deine Verbindung aus (es wird nur dieser eine Connector benötigt!) und klicke auf „Importieren“.',
+                        'Upload the .zip file, select your "Office 365 Outlook" connection (only this single connector is needed!), and click "Import".',
+                      )
+                    : t(
+                        'Lade die .zip-Datei hoch, wähle bei „RSS“ und „Office 365 Outlook“ jeweils deine Verbindung aus (neu anlegen falls nötig) und klicke auf „Importieren“.',
+                        'Upload the .zip file, select your connections for "RSS" and "Office 365 Outlook" (create if needed), and click "Import".',
+                      )}
+                </li>
+                <li>
+                  {syncMode === 'outlook_email'
+                    ? t(
+                        'Öffne den Flow unter „Meine Flows“, klicke auf „Aktivieren“ und löse unten einmal „Jetzt an Outlook senden“ aus.',
+                        'Open the flow under "My flows", click "Turn on", and trigger "Send to Outlook now" below.',
+                      )
+                    : t(
+                        'Öffne den importierten Flow unter „Meine Flows“ und klicke auf „Aktivieren“ (und einmal auf „Ausführen“ für den sofortigen Abgleich).',
+                        'Open the imported flow under "My flows" and click "Turn on" (and "Run" once for immediate sync).',
+                      )}
+                </li>
+              </ol>
+              <p className="text-[11px]">
+                {t(
+                  'Der Flow synchronisiert nur deine eigenen Urlaubstage und löscht stornierte Tage automatisch wieder aus deinem Outlook-Hauptkalender.',
+                  'The flow only manages your synced vacation events and cleanly removes canceled days from your primary Outlook calendar.',
+                )}
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Card 3: Send & Automatic Schedule */}
+      <section className={cardClass}>
+        {syncMode === 'outlook_email' ? (
+          <>
+            <div className="space-y-0.5">
+              <h3 className="flex items-center gap-2 text-sm sm:text-base font-semibold text-foreground">
+                <Mail className="h-4 w-4 text-primary" />
+                {t('3. Sync senden & Automatik', '3. Send sync & automatic schedule')}
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'Sende deinen aktuellen Urlaubsstand per Sync-Mail an dein Arbeits-Outlook oder richte einen automatischen Versand ein.',
+                  'Send your current vacation plan via sync email to your work Outlook or configure automatic sending.',
+                )}
+              </p>
+            </div>
+
+            {smtpReady ? (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    value={workEmail}
+                    onChange={e => setWorkEmail(e.target.value)}
+                    placeholder={t('dein.name@firma.de', 'your.name@company.com')}
+                    className="min-h-10 flex-1 rounded-lg border bg-background px-3 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    disabled={sendingEmail || !workEmail.trim()}
+                    onClick={() => void handleSendSyncEmail()}
+                    className="min-h-10 shrink-0"
+                  >
+                    <Send className="h-4 w-4 mr-1.5" />
+                    {sendingEmail ? t('Wird gesendet…', 'Sending…') : t('Jetzt an Outlook senden', 'Send to Outlook now')}
+                  </Button>
+                </div>
+
+                <div className="space-y-3 border-t pt-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 sm:col-span-2">
+                      <span className="text-xs font-medium text-foreground block">
+                        {t('Automatischer Versand', 'Automatic sending')}
+                      </span>
+                      <select
+                        value={scheduleMode}
+                        onChange={e => setScheduleMode(e.target.value as OutlookSyncTriggerMode)}
+                        className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs"
+                      >
+                        <option value="manual">{t('Nur manuell (per Klick)', 'Manual only (by click)')}</option>
+                        <option value="on_change">{t('Nach jeder Änderung (mit Sammel-Verzögerung)', 'After every change (with batching delay)')}</option>
+                        <option value="periodic">{t('Regelmäßig in festen Zeitabständen', 'Periodically at fixed intervals')}</option>
+                        <option value="both">{t('Beides: Nach Änderungen (verzögert) + Regelmäßig', 'Both: After changes (delayed) + Periodic')}</option>
+                      </select>
+                    </label>
+
+                    {(scheduleMode === 'on_change' || scheduleMode === 'both') && (
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-muted-foreground block">
+                          {t('Wartezeit nach letzter Änderung', 'Delay after last change')}
+                        </span>
+                        <select
+                          value={debounceMinutes}
+                          onChange={e => setDebounceMinutes(Number(e.target.value))}
+                          className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs"
+                        >
+                          <option value={0}>{t('Sofort (0 Min.)', 'Immediately (0 min)')}</option>
+                          <option value={2}>{t('2 Minuten (kurzes Sammeln)', '2 minutes')}</option>
+                          <option value={5}>{t('5 Minuten', '5 minutes')}</option>
+                          <option value={10}>{t('10 Minuten (Empfohlen)', '10 minutes (recommended)')}</option>
+                          <option value={30}>{t('30 Minuten', '30 minutes')}</option>
+                        </select>
+                      </label>
+                    )}
+
+                    {(scheduleMode === 'periodic' || scheduleMode === 'both') && (
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-muted-foreground block">
+                          {t('Regelmäßiger Rhythmus', 'Periodic interval')}
+                        </span>
+                        <select
+                          value={emailIntervalHours}
+                          onChange={e => setEmailIntervalHours(Number(e.target.value))}
+                          className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs"
+                        >
+                          <option value={6}>{t('Alle 6 Stunden', 'Every 6 hours')}</option>
+                          <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
+                          <option value={24}>{t('Täglich (alle 24 Std.)', 'Daily (every 24h)')}</option>
+                          <option value={168}>{t('Wöchentlich (alle 7 Tage)', 'Weekly (every 7 days)')}</option>
+                        </select>
+                      </label>
+                    )}
+
+                    {(scheduleMode === 'periodic' || scheduleMode === 'both') && (
+                      <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background/60 px-3 py-1.5 sm:col-span-2">
+                        <span className="text-xs">{t('Nur senden, wenn sich seit dem letzten Sync etwas geändert hat', 'Only send on periodic ticks if something changed since last sync')}</span>
+                        <Switch className="shrink-0" checked={onlyIfChangedOnPeriodic} onCheckedChange={setOnlyIfChangedOnPeriodic} />
+                      </label>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={savingSchedule || (scheduleMode !== 'manual' && !workEmail.trim())}
+                      onClick={() => void handleSaveSchedule()}
+                      className="h-9 text-xs"
+                    >
+                      {savingSchedule ? t('Speichert…', 'Saving…') : t('Zeitplan speichern', 'Save schedule')}
+                    </Button>
+
+                    {savedSchedule && (
+                      <span className="text-[11px] text-muted-foreground">
+                        {savedSchedule.pendingSince
+                          ? t('Änderungen vorgemerkt – automatischer Versand folgt in Kürze.', 'Changes queued — automatic send scheduled.')
+                          : savedSchedule.nextRunAt
+                            ? `${t('Nächster Sync:', 'Next sync:')} ${new Date(savedSchedule.nextRunAt).toLocaleString(language === 'en' ? 'en-US' : 'de-DE')}`
+                            : savedSchedule.lastSentAt
+                              ? `${t('Zuletzt gesendet:', 'Last sent:')} ${new Date(savedSchedule.lastSentAt).toLocaleString(language === 'en' ? 'en-US' : 'de-DE')}`
+                              : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  {savedSchedule?.lastError && (
+                    <p className="text-xs text-destructive">
+                      {t('Letzter Versandfehler:', 'Last send error:')} {savedSchedule.lastError}
+                    </p>
+                  )}
+                  {scheduleSuccess && (
+                    <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+                      {scheduleSuccess}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
+                <p className="text-xs text-muted-foreground flex-1 min-w-[200px]">
+                  {t(
+                    'Lade die Sync-Datei (.json) herunter und sende sie per E-Mail mit Betreff „[Urlaubsplaner-Sync]“ an dein Arbeits-Outlook.',
+                    'Download the sync file (.json) and email it to your work Outlook with subject "[Urlaubsplaner-Sync]".',
+                  )}
+                </p>
+                {syncJsonUrl && (
+                  <Button asChild size="sm" variant="outline" className="shrink-0">
+                    <a href={syncJsonUrl} download="urlaubsplaner-sync.json">
+                      <Download className="h-4 w-4 mr-1.5" />
+                      {t('Sync-Datei (.json) herunterladen', 'Download sync file (.json)')}
+                    </a>
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {emailSuccess && (
+              <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+                {emailSuccess}
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="space-y-2">
+            <h3 className="text-sm sm:text-base font-semibold text-foreground">
+              {t('3. Verwendeter RSS-Sync-Feed', '3. Active RSS sync feed')}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'Änderungen an Kategorien oder Urlaubstagen wirken automatisch beim nächsten Abruf ohne Neu-Import.',
+                'Changes to categories or vacation days take effect automatically on the next poll without re-importing.',
+              )}
+            </p>
+            <input
+              readOnly
+              aria-label={t('Outlook Sync Feed URL', 'Outlook sync feed URL')}
+              value={feedRssUrl}
+              className="min-h-10 w-full rounded-lg border bg-muted px-3 font-mono text-xs"
+            />
+          </div>
+        )}
+      </section>
+
+      {/* Card 4: Advanced Options (collapsed by default) */}
+      <section className={standalone ? 'rounded-xl border bg-card overflow-hidden' : 'rounded-lg border bg-background/80 overflow-hidden'}>
+        <button
+          type="button"
+          onClick={() => setShowAdvanced(v => !v)}
+          className="flex w-full items-center justify-between gap-3 p-4 sm:px-6 text-left hover:bg-muted/30 transition-colors"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-sm font-semibold text-foreground">
+              {t('Erweiterte Optionen', 'Advanced options')}
+            </div>
+            <div className="truncate text-xs text-muted-foreground">
+              {advancedSummary}
+            </div>
+          </div>
+          {showAdvanced ? <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />}
+        </button>
+
+        {showAdvanced && (
+          <div className="space-y-5 border-t p-4 sm:p-6 text-xs">
+            {/* Transport method */}
+            <div className="space-y-2">
+              <div className="font-semibold text-foreground">
+                {t('Sync-Verfahren', 'Sync method')}
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setSyncMode('outlook_email')}
+                  className={`rounded-lg border p-3 text-left transition-colors ${
+                    syncMode === 'outlook_email'
+                      ? 'border-primary bg-primary/10'
+                      : 'bg-background hover:bg-muted/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                    <span>{t('Nur Outlook (1-Connector E-Mail-Sync)', 'Outlook only (1-connector email sync)')}</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {t(
+                      'Empfohlen für Firmen: Nutzt ausschließlich Office 365 Outlook – wird nie durch DLP-Richtlinien blockiert.',
+                      'Recommended for companies: Uses only Office 365 Outlook — never blocked by DLP policies.',
+                    )}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSyncMode('rss')}
+                  className={`rounded-lg border p-3 text-left transition-colors ${
+                    syncMode === 'rss'
+                      ? 'border-primary bg-primary/10'
+                      : 'bg-background hover:bg-muted/40'
+                  }`}
+                >
+                  <div className="font-semibold text-foreground">
+                    {t('RSS-Feed (Zeitplan-Abruf)', 'RSS feed (scheduled polling)')}
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {t(
+                      'Pollt automatisch im Hintergrund – nur nutzbar, wenn RSS in eurer Umgebung nicht per DLP gesperrt ist.',
+                      'Polls automatically in the background — only works if RSS is not blocked by DLP in your tenant.',
+                    )}
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Event details & privacy */}
+            <div className="space-y-2 border-t pt-4">
+              <div className="font-semibold text-foreground">
+                {t('Termin-Details & Datenschutz', 'Event details & privacy')}
+              </div>
+              <FeedEventMetadataFields
+                categories={activeCategories}
+                busyStatus={activeBusyStatus}
+                sensitivity={activeSensitivity}
+                includeVacationTitles={activeIncludeVacationTitles}
+                customSummary={activeCustomSummary}
+                onCategoriesChange={next => updateSelectedField({ categories: next })}
+                onBusyStatusChange={next => updateSelectedField({ busyStatus: next })}
+                onSensitivityChange={next => updateSelectedField({ sensitivity: next })}
+                onIncludeVacationTitlesChange={next => updateSelectedField({ includeVacationTitles: next })}
+                onCustomSummaryChange={next => updateSelectedField({ customSummary: next })}
+                compact
+                hideCategories
+                defaultBusyLabel={{ de: 'Standard (Abwesend / OOF)', en: 'Default (Out of Office)' }}
+                defaultSensitivityLabel={{ de: 'Standard (Normal)', en: 'Default (Normal)' }}
+              />
+            </div>
+
+            {/* Power Automate Flow Options */}
+            <div className="space-y-3 border-t pt-4">
+              <div className="font-semibold text-foreground">
+                {t('Power-Automate-Optionen', 'Power Automate options')}
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {syncMode === 'rss' ? (
+                  <label className="space-y-1">
+                    <span className="font-medium text-foreground block">
+                      {t('Sync-Intervall', 'Sync interval')}
+                    </span>
+                    <select
+                      value={intervalHours}
+                      onChange={e => setIntervalHours(Number(e.target.value) as IntervalHours)}
+                      className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs"
+                    >
+                      <option value={1}>{t('Jede Stunde', 'Every hour')}</option>
+                      <option value={3}>{t('Alle 3 Stunden', 'Every 3 hours')}</option>
+                      <option value={6}>{t('Alle 6 Stunden (Empfohlen)', 'Every 6 hours (recommended)')}</option>
+                      <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
+                      <option value={24}>{t('Einmal täglich (alle 24 Std.)', 'Once daily (every 24h)')}</option>
+                    </select>
+                  </label>
+                ) : (
+                  <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5">
+                    <span>{t('Sync-E-Mail nach Abgleich löschen', 'Auto-delete sync email after sync')}</span>
+                    <Switch className="shrink-0" checked={deleteEmailAfterSync} onCheckedChange={setDeleteEmailAfterSync} />
+                  </label>
+                )}
+
+                <label className="space-y-1">
+                  <span className="font-medium text-foreground block">
+                    {t('Zeitraum für Synchronisation', 'Sync date window')}
+                  </span>
+                  <select
+                    value={dateWindow}
+                    onChange={e => setDateWindow(e.target.value as DateWindowPreset)}
+                    className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs"
+                  >
+                    <option value="default">{t('60 Tage Rückblick + 2 Jahre Zukunft (Empfohlen)', '60 days back + 2 years ahead (recommended)')}</option>
+                    <option value="future">{t('Nur ab heute + 2 Jahre Zukunft', 'From today + 2 years ahead only')}</option>
+                    <option value="all">{t('Alle Jahre (komplette Historie)', 'All years (complete history)')}</option>
+                  </select>
+                </label>
+
+                <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5">
+                  <span>{t('Fehlende Kategorien in Outlook anlegen', 'Auto-create missing categories in Outlook')}</span>
+                  <Switch className="shrink-0" checked={ensureCategories} onCheckedChange={setEnsureCategories} />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="font-medium text-foreground block">
+                    {t('Farbe für neue Kategorien', 'Color for new categories')}
+                  </span>
+                  <select
+                    value={categoryColor}
+                    disabled={!ensureCategories}
+                    onChange={e => setCategoryColor(e.target.value)}
+                    className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs disabled:opacity-50"
+                  >
+                    {OUTLOOK_CATEGORY_COLOR_PRESETS.map(preset => (
+                      <option key={preset.id} value={preset.id}>
+                        {language === 'en' ? preset.enLabel : preset.deLabel} ({preset.id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5">
+                  <span>{t('Outlook-Erinnerung aktivieren', 'Enable Outlook reminder')}</span>
+                  <Switch className="shrink-0" checked={reminder} onCheckedChange={setReminder} />
+                </label>
+
+                <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-3 py-1.5">
+                  <span>📝 {t('Eigene Notizen mitsynchronisieren', 'Include personal notes in sync')}</span>
+                  <Switch className="shrink-0" checked={syncNotes} onCheckedChange={setSyncNotes} />
+                </label>
+
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="font-medium text-foreground block">
+                    {t('Flow-Name in Power Automate', 'Flow name in Power Automate')}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={flowDisplayName}
+                    onChange={e => setFlowDisplayName(e.target.value)}
+                    className="min-h-9 w-full rounded-lg border bg-background px-3 text-xs"
+                  />
+                </label>
+              </div>
+
+              {syncMode === 'rss' && (isLocalhost || showServerUrlField) && (
+                <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+                  <span className="font-medium text-foreground block">
+                    {t('Öffentliche Server-URL (für Power Automate Cloud)', 'Public server URL (for Power Automate Cloud)')}
+                  </span>
+                  {isLocalhost && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                      {t(
+                        'Hinweis: Microsoft Power Automate läuft in der Cloud und kann „localhost“ nicht erreichen. Trage hier die öffentliche HTTPS-Adresse deines Urlaubsplaners ein.',
+                        'Note: Microsoft Power Automate runs in the cloud and cannot reach "localhost". Enter the public HTTPS URL of your Vacation Planner instance.',
+                      )}
+                    </p>
+                  )}
+                  <input
+                    type="url"
+                    value={customBaseUrl}
+                    onChange={e => setCustomBaseUrl(e.target.value)}
+                    placeholder={origin || 'https://urlaubsplaner.example.com'}
+                    className="min-h-9 w-full rounded-lg border bg-background px-2.5 font-mono text-[11px]"
+                  />
+                </div>
+              )}
+
+              {syncMode === 'rss' && !isLocalhost && !showServerUrlField && (
+                <button
+                  type="button"
+                  onClick={() => setShowServerUrlField(true)}
+                  className="text-[11px] text-muted-foreground underline hover:text-foreground"
+                >
+                  {t('Server-URL für Sync manuell anpassen', 'Customize server URL for sync')}
+                </button>
+              )}
+
+              {syncMode === 'outlook_email' && syncJsonUrl && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-2.5">
+                  <span className="text-muted-foreground">
+                    {t('Manueller Export für E-Mail-Import:', 'Manual export for email import:')}
+                  </span>
+                  <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                    <a href={syncJsonUrl} download="urlaubsplaner-sync.json">
+                      <Download className="h-3.5 w-3.5 mr-1.5" />
+                      {t('Sync-Datei (.json) herunterladen', 'Download sync file (.json)')}
+                    </a>
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+
+  if (standalone) {
+    return bodyContent
+  }
+
   return (
     <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 space-y-3">
       <div className="flex items-start justify-between gap-2">
@@ -423,521 +1084,7 @@ export function OutlookSyncCard({
         </button>
       </div>
 
-      {expanded && (
-        <div className="space-y-3 border-t border-primary/15 pt-3 text-xs">
-          {error && (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-2 text-destructive">
-              {error}
-            </p>
-          )}
-
-          {/* Target Feed Selection */}
-          <div className="space-y-1.5 rounded-lg border bg-background/80 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="outlook-sync-feed-select" className="font-semibold text-foreground">
-                {t('1. Welches Abo soll mit Outlook synchronisiert werden?', '1. Which feed should sync to Outlook?')}
-              </label>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={creating || busy}
-                onClick={() => void createDedicatedWorkFeed()}
-                className="h-7 text-[11px]"
-              >
-                <Plus className="h-3 w-3 mr-1" />
-                {t('Eigenes Arbeits-Outlook-Abo anlegen', 'Create dedicated Work Outlook feed')}
-              </Button>
-            </div>
-
-            <select
-              id="outlook-sync-feed-select"
-              value={selectedTarget}
-              onChange={e => setSelectedTarget(e.target.value)}
-              className="min-h-9 w-full rounded-lg border bg-background px-2.5 text-xs"
-            >
-              <option value="main">
-                {t('Haupt-Feed (Standard-Abo)', 'Main feed (default subscription)')}
-              </option>
-              {feeds.map(f => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                  {Array.isArray(f.categories) && f.categories.length > 0 ? ` — [${f.categories.join(', ')}]` : ''}
-                </option>
-              ))}
-            </select>
-
-            <div className="grid grid-cols-1 gap-1.5 pt-1 sm:grid-cols-3">
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                <span>🌴 {t('Urlaub', 'Vacation')}</span>
-                <Switch
-                  checked={activeIncludeVacations}
-                  disabled={busy}
-                  onCheckedChange={checked => updateSelectedField({ includeVacations: checked })}
-                />
-              </label>
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                <span>⏰ {t('Gleittage', 'Flex days')}</span>
-                <Switch
-                  checked={activeIncludeGleittage}
-                  disabled={busy}
-                  onCheckedChange={checked => updateSelectedField({ includeGleittage: checked })}
-                />
-              </label>
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-md border bg-card px-2.5 py-1">
-                <span>✨ {t('Sonderurlaub', 'Special leave')}</span>
-                <Switch
-                  checked={activeIncludeSpecial}
-                  disabled={busy}
-                  onCheckedChange={checked => updateSelectedField({ includeSpecial: checked })}
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* Configurable Categories, Status & Privacy */}
-          <div className="rounded-lg border bg-background/80 p-3 space-y-2">
-            <div className="font-semibold text-foreground">
-              {t('2. Kategorien, Verfügbarkeit & Datenschutz', '2. Categories, availability & privacy')}
-            </div>
-            <FeedEventMetadataFields
-              categories={activeCategories}
-              busyStatus={activeBusyStatus}
-              sensitivity={activeSensitivity}
-              includeVacationTitles={activeIncludeVacationTitles}
-              customSummary={activeCustomSummary}
-              onCategoriesChange={next => updateSelectedField({ categories: next })}
-              onBusyStatusChange={next => updateSelectedField({ busyStatus: next })}
-              onSensitivityChange={next => updateSelectedField({ sensitivity: next })}
-              onIncludeVacationTitlesChange={next => updateSelectedField({ includeVacationTitles: next })}
-              onCustomSummaryChange={next => updateSelectedField({ customSummary: next })}
-              compact
-              defaultBusyLabel={{ de: 'Standard (Abwesend / OOF)', en: 'Default (Out of Office)' }}
-              defaultSensitivityLabel={{ de: 'Standard (Normal)', en: 'Default (Normal)' }}
-            />
-          </div>
-
-          {/* Power Automate Flow Package Settings */}
-          <div className="rounded-lg border bg-background/80 p-3 space-y-3">
-            <div className="font-semibold text-foreground">
-              {t('3. Sync-Verfahren & Power-Automate-Paket', '3. Sync method & Power Automate package')}
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setSyncMode('outlook_email')}
-                className={`rounded-lg border p-2.5 text-left transition-colors ${
-                  syncMode === 'outlook_email'
-                    ? 'border-primary bg-primary/10'
-                    : 'bg-card hover:bg-muted/40'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>{t('Nur Outlook (1-Connector E-Mail-Sync)', 'Outlook only (1-connector email sync)')}</span>
-                </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {t(
-                    'Empfohlen für Firmen: Nutzt ausschließlich Office 365 Outlook – wird nie durch DLP-Richtlinien wie „Personal Productivity“ blockiert.',
-                    'Recommended for companies: Uses only Office 365 Outlook — never blocked by DLP policies like "Personal Productivity".',
-                  )}
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSyncMode('rss')}
-                className={`rounded-lg border p-2.5 text-left transition-colors ${
-                  syncMode === 'rss'
-                    ? 'border-primary bg-primary/10'
-                    : 'bg-card hover:bg-muted/40'
-                }`}
-              >
-                <div className="font-semibold text-foreground">
-                  {t('RSS-Feed (Zeitplan-Abruf)', 'RSS feed (scheduled polling)')}
-                </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {t(
-                    'Pollt automatisch im Hintergrund – funktioniert nur, wenn der RSS-Connector in eurer Power-Automate-Umgebung nicht per DLP gesperrt ist.',
-                    'Polls automatically in the background — only works if the RSS connector is not blocked by DLP in your tenant.',
-                  )}
-                </p>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {syncMode === 'rss' ? (
-                <label className="space-y-1">
-                  <span className="font-medium text-foreground block">
-                    {t('Sync-Intervall', 'Sync interval')}
-                  </span>
-                  <select
-                    value={intervalHours}
-                    onChange={e => setIntervalHours(Number(e.target.value) as IntervalHours)}
-                    className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                  >
-                    <option value={1}>{t('Jede Stunde', 'Every hour')}</option>
-                    <option value={3}>{t('Alle 3 Stunden', 'Every 3 hours')}</option>
-                    <option value={6}>{t('Alle 6 Stunden (Empfohlen)', 'Every 6 hours (recommended)')}</option>
-                    <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
-                    <option value={24}>{t('Einmal täglich (alle 24 Std.)', 'Once daily (every 24h)')}</option>
-                  </select>
-                </label>
-              ) : (
-                <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-                  <span>{t('Sync-E-Mail nach Abgleich automatisch löschen', 'Auto-delete sync email after processing')}</span>
-                  <Switch checked={deleteEmailAfterSync} onCheckedChange={setDeleteEmailAfterSync} />
-                </label>
-              )}
-
-              <label className="space-y-1">
-                <span className="font-medium text-foreground block">
-                  {t('Zeitraum für Synchronisation', 'Sync date window')}
-                </span>
-                <select
-                  value={dateWindow}
-                  onChange={e => setDateWindow(e.target.value as DateWindowPreset)}
-                  className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                >
-                  <option value="default">{t('60 Tage Rückblick + 2 Jahre Zukunft (Empfohlen)', '60 days back + 2 years ahead (recommended)')}</option>
-                  <option value="future">{t('Nur ab heute + 2 Jahre Zukunft', 'From today + 2 years ahead only')}</option>
-                  <option value="all">{t('Alle Jahre (komplette Historie)', 'All years (complete history)')}</option>
-                </select>
-              </label>
-
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-                <span>{t('Fehlende Kategorien in Outlook automatisch anlegen', 'Auto-create missing categories in Outlook')}</span>
-                <Switch checked={ensureCategories} onCheckedChange={setEnsureCategories} />
-              </label>
-
-              <label className="space-y-1">
-                <span className="font-medium text-foreground block">
-                  {t('Farbe für neu angelegte Kategorien', 'Color for auto-created categories')}
-                </span>
-                <select
-                  value={categoryColor}
-                  disabled={!ensureCategories}
-                  onChange={e => setCategoryColor(e.target.value)}
-                  className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs disabled:opacity-50"
-                >
-                  {OUTLOOK_CATEGORY_COLOR_PRESETS.map(preset => (
-                    <option key={preset.id} value={preset.id}>
-                      {language === 'en' ? preset.enLabel : preset.deLabel} ({preset.id})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-                <span>{t('Outlook-Erinnerung aktivieren', 'Enable Outlook reminder')}</span>
-                <Switch checked={reminder} onCheckedChange={setReminder} />
-              </label>
-
-              <label className="flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-                <span>📝 {t('Eigene Notizen mitsynchronisieren', 'Include personal notes in sync')}</span>
-                <Switch checked={syncNotes} onCheckedChange={setSyncNotes} />
-              </label>
-
-              <label className="space-y-1 sm:col-span-2">
-                <span className="font-medium text-foreground block">
-                  {t('Flow-Name in Power Automate', 'Flow name in Power Automate')}
-                </span>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={flowDisplayName}
-                  onChange={e => setFlowDisplayName(e.target.value)}
-                  className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                />
-              </label>
-            </div>
-
-            {syncMode === 'rss' && (isLocalhost || showServerUrlField) && (
-              <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5">
-                <span className="font-medium text-foreground block">
-                  {t('Öffentliche Server-URL (für Power Automate Cloud)', 'Public server URL (for Power Automate Cloud)')}
-                </span>
-                {isLocalhost && (
-                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                    {t(
-                      'Hinweis: Microsoft Power Automate läuft in der Cloud und kann „localhost“ nicht erreichen. Trage hier die öffentliche HTTPS-Adresse deines Urlaubsplaners ein.',
-                      'Note: Microsoft Power Automate runs in the cloud and cannot reach "localhost". Enter the public HTTPS URL of your Vacation Planner instance.',
-                    )}
-                  </p>
-                )}
-                <input
-                  type="url"
-                  value={customBaseUrl}
-                  onChange={e => setCustomBaseUrl(e.target.value)}
-                  placeholder={origin || 'https://urlaubsplaner.example.com'}
-                  className="min-h-8 w-full rounded-lg border bg-background px-2.5 font-mono text-[11px]"
-                />
-              </div>
-            )}
-
-            {syncMode === 'rss' && !isLocalhost && !showServerUrlField && (
-              <button
-                type="button"
-                onClick={() => setShowServerUrlField(true)}
-                className="text-[11px] text-muted-foreground underline hover:text-foreground"
-              >
-                {t('Server-URL für Sync manuell anpassen', 'Customize server URL for sync')}
-              </button>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button
-                type="button"
-                onClick={handleDownloadPackage}
-                disabled={syncMode === 'rss' && !feedRssUrl}
-                className="flex-1 sm:flex-none"
-              >
-                {downloaded ? <Check className="h-4 w-4 mr-1.5" /> : <Download className="h-4 w-4 mr-1.5" />}
-                {downloaded
-                  ? t('Paket heruntergeladen!', 'Package downloaded!')
-                  : syncMode === 'outlook_email'
-                    ? t('Power-Automate-Paket (.zip, nur Outlook) herunterladen', 'Download Power Automate package (.zip, Outlook only)')
-                    : t('Power-Automate-Paket (.zip) herunterladen', 'Download Power Automate package (.zip)')}
-              </Button>
-              {syncMode === 'rss' ? (
-                <Button type="button" variant="outline" onClick={() => void copyRssUrl()} disabled={!feedRssUrl}>
-                  {copiedRss ? <Check className="h-4 w-4 mr-1.5 text-emerald-600" /> : <Copy className="h-4 w-4 mr-1.5" />}
-                  {copiedRss ? t('Sync-URL kopiert!', 'Sync URL copied!') : t('Sync-URL kopieren', 'Copy sync URL')}
-                </Button>
-              ) : (
-                syncJsonUrl && (
-                  <Button asChild variant="outline">
-                    <a href={syncJsonUrl} download="urlaubsplaner-sync.json">
-                      <Download className="h-4 w-4 mr-1.5" />
-                      {t('Sync-Datei (.json) herunterladen', 'Download sync file (.json)')}
-                    </a>
-                  </Button>
-                )
-              )}
-            </div>
-
-            {syncMode === 'outlook_email' ? (
-              <div className="space-y-2 rounded-md border bg-card/60 p-2.5">
-                <div className="flex items-center gap-1.5 font-medium text-foreground">
-                  <Mail className="h-3.5 w-3.5 text-primary" />
-                  <span>{t('Sync auslösen (Urlaubsstand an Arbeits-Outlook senden)', 'Trigger sync (send vacation plan to work Outlook)')}</span>
-                </div>
-                {smtpReady ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="email"
-                        value={workEmail}
-                        onChange={e => setWorkEmail(e.target.value)}
-                        placeholder={t('dein.name@firma.de', 'your.name@company.com')}
-                        className="min-h-8 flex-1 rounded-lg border bg-background px-2.5 text-xs"
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={sendingEmail || !workEmail.trim()}
-                        onClick={() => void handleSendSyncEmail()}
-                        className="h-8 text-xs shrink-0"
-                      >
-                        <Send className="h-3.5 w-3.5 mr-1.5" />
-                        {sendingEmail ? t('Wird gesendet…', 'Sending…') : t('Jetzt an Outlook senden', 'Send to Outlook now')}
-                      </Button>
-                    </div>
-
-                    <div className="space-y-2 border-t pt-2.5">
-                      <div className="font-medium text-foreground">
-                        {t('Automatischer Versand (Zeitplan & Änderungs-Erkennung)', 'Automatic sending (schedule & change detection)')}
-                      </div>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <label className="space-y-1 sm:col-span-2">
-                          <span className="text-[11px] font-medium text-muted-foreground block">
-                            {t('Wann soll automatisch synchronisiert werden?', 'When should sync emails be sent automatically?')}
-                          </span>
-                          <select
-                            value={scheduleMode}
-                            onChange={e => setScheduleMode(e.target.value as OutlookSyncTriggerMode)}
-                            className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                          >
-                            <option value="manual">{t('Nur manuell (per Klick)', 'Manual only (by click)')}</option>
-                            <option value="on_change">{t('Nach jeder Änderung (mit Sammel-Verzögerung)', 'After every change (with batching delay)')}</option>
-                            <option value="periodic">{t('Regelmäßig in festen Zeitabständen', 'Periodically at fixed intervals')}</option>
-                            <option value="both">{t('Beides: Nach Änderungen (verzögert) + Regelmäßig', 'Both: After changes (delayed) + Periodic')}</option>
-                          </select>
-                        </label>
-
-                        {(scheduleMode === 'on_change' || scheduleMode === 'both') && (
-                          <label className="space-y-1">
-                            <span className="text-[11px] font-medium text-muted-foreground block">
-                              {t('Wartezeit nach letzter Änderung', 'Delay after last change')}
-                            </span>
-                            <select
-                              value={debounceMinutes}
-                              onChange={e => setDebounceMinutes(Number(e.target.value))}
-                              className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                            >
-                              <option value={0}>{t('Sofort (0 Min.)', 'Immediately (0 min)')}</option>
-                              <option value={2}>{t('2 Minuten (kurzes Sammeln)', '2 minutes')}</option>
-                              <option value={5}>{t('5 Minuten', '5 minutes')}</option>
-                              <option value={10}>{t('10 Minuten (Empfohlen)', '10 minutes (recommended)')}</option>
-                              <option value={30}>{t('30 Minuten', '30 minutes')}</option>
-                            </select>
-                          </label>
-                        )}
-
-                        {(scheduleMode === 'periodic' || scheduleMode === 'both') && (
-                          <label className="space-y-1">
-                            <span className="text-[11px] font-medium text-muted-foreground block">
-                              {t('Regelmäßiger Rhythmus', 'Periodic interval')}
-                            </span>
-                            <select
-                              value={emailIntervalHours}
-                              onChange={e => setEmailIntervalHours(Number(e.target.value))}
-                              className="min-h-8 w-full rounded-lg border bg-background px-2.5 text-xs"
-                            >
-                              <option value={6}>{t('Alle 6 Stunden', 'Every 6 hours')}</option>
-                              <option value={12}>{t('Alle 12 Stunden', 'Every 12 hours')}</option>
-                              <option value={24}>{t('Täglich (alle 24 Std.)', 'Daily (every 24h)')}</option>
-                              <option value={168}>{t('Wöchentlich (alle 7 Tage)', 'Weekly (every 7 days)')}</option>
-                            </select>
-                          </label>
-                        )}
-
-                        {(scheduleMode === 'periodic' || scheduleMode === 'both') && (
-                          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg border bg-background px-2.5 py-1 sm:col-span-2">
-                            <span className="text-[11px]">{t('Im Rhythmus nur senden, wenn sich seit dem letzten Sync etwas geändert hat', 'Only send on periodic ticks if something changed since last sync')}</span>
-                            <Switch checked={onlyIfChangedOnPeriodic} onCheckedChange={setOnlyIfChangedOnPeriodic} />
-                          </label>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          disabled={savingSchedule || (scheduleMode !== 'manual' && !workEmail.trim())}
-                          onClick={() => void handleSaveSchedule()}
-                          className="h-8 text-xs"
-                        >
-                          {savingSchedule ? t('Speichert…', 'Saving…') : t('Auto-Sync-Zeitplan speichern', 'Save auto-sync schedule')}
-                        </Button>
-
-                        {savedSchedule && (
-                          <span className="text-[11px] text-muted-foreground">
-                            {savedSchedule.pendingSince
-                              ? t('Änderungen vorgemerkt – automatischer Versand folgt in Kürze.', 'Changes queued — automatic send scheduled.')
-                              : savedSchedule.nextRunAt
-                                ? `${t('Nächster Sync:', 'Next sync:')} ${new Date(savedSchedule.nextRunAt).toLocaleString(language === 'en' ? 'en-US' : 'de-DE')}`
-                                : savedSchedule.lastSentAt
-                                  ? `${t('Zuletzt gesendet:', 'Last sent:')} ${new Date(savedSchedule.lastSentAt).toLocaleString(language === 'en' ? 'en-US' : 'de-DE')}`
-                                  : ''}
-                          </span>
-                        )}
-                      </div>
-
-                      {savedSchedule?.lastError && (
-                        <p className="text-[11px] text-destructive">
-                          {t('Letzter Versandfehler:', 'Last send error:')} {savedSchedule.lastError}
-                        </p>
-                      )}
-                      {scheduleSuccess && (
-                        <p role="status" className="rounded border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-700 dark:text-emerald-300">
-                          {scheduleSuccess}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground">
-                    {t(
-                      'Klicke auf „Sync-Datei (.json) herunterladen“ und sende sie kurz als E-Mail mit Betreff „[Urlaubsplaner-Sync]“ an deine Arbeits-E-Mail-Adresse (wenn auf dem Server SMTP aktiviert ist, erscheint hier zusätzlich ein 1-Klick-Versand-Button).',
-                      'Click "Download sync file (.json)" and email it to your work address with subject "[Urlaubsplaner-Sync]" (if SMTP is enabled on the server, a 1-click send button appears here).',
-                    )}
-                  </p>
-                )}
-                {emailSuccess && (
-                  <p role="status" className="rounded border border-emerald-500/30 bg-emerald-500/10 p-2 text-[11px] text-emerald-700 dark:text-emerald-300">
-                    {emailSuccess}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <span className="text-[11px] text-muted-foreground block">
-                  {t('Verwendeter Sync-Feed (Änderungen an Kategorien oder Urlaubstagen wirken automatisch ohne Neu-Import):', 'Sync feed used (changes to categories or vacation days take effect automatically without re-importing):')}
-                </span>
-                <input
-                  readOnly
-                  aria-label={t('Outlook Sync Feed URL', 'Outlook sync feed URL')}
-                  value={feedRssUrl}
-                  className="min-h-8 w-full rounded-md border bg-muted px-2.5 font-mono text-[11px]"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Short 4-Step Import Guide */}
-          <div className="rounded-lg border bg-background/80 p-3 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-foreground flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                {t('Einmalige Einrichtung (ca. 1 Minute für dich & Kollegen)', 'One-time setup (~1 minute for you & colleagues)')}
-              </span>
-              <a
-                href="https://make.powerautomate.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
-              >
-                make.powerautomate.com <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-            <ol className="list-decimal pl-4 space-y-1 text-[11px] text-muted-foreground">
-              <li>
-                {t(
-                  'Klicke oben auf „Power-Automate-Paket (.zip) herunterladen“.',
-                  'Click "Download Power Automate package (.zip)" above.',
-                )}
-              </li>
-              <li>
-                {t(
-                  'Öffne make.powerautomate.com mit deinem Arbeitskonto → „Meine Flows“ → „Importieren“ → „Paket importieren (Legacy)“.',
-                  'Open make.powerautomate.com with your work account → "My flows" → "Import" → "Import Package (Legacy)".',
-                )}
-              </li>
-              <li>
-                {syncMode === 'outlook_email'
-                  ? t(
-                      'Lade die .zip-Datei hoch, wähle bei „Office 365 Outlook“ deine Verbindung aus (es wird nur dieser eine Connector benötigt!) und klicke auf „Importieren“.',
-                      'Upload the .zip file, select your "Office 365 Outlook" connection (only this single connector is needed!), and click "Import".',
-                    )
-                  : t(
-                      'Lade die .zip-Datei hoch, wähle bei „RSS“ und „Office 365 Outlook“ jeweils deine Verbindung aus (neu anlegen falls nötig) und klicke auf „Importieren“.',
-                      'Upload the .zip file, select your connections for "RSS" and "Office 365 Outlook" (create if needed), and click "Import".',
-                    )}
-              </li>
-              <li>
-                {syncMode === 'outlook_email'
-                  ? t(
-                      'Öffne den Flow unter „Meine Flows“, klicke auf „Aktivieren“ und löse einmal „Jetzt an Outlook senden“ (oder sende dir die .json-Datei per Mail mit Betreff [Urlaubsplaner-Sync]).',
-                      'Open the flow under "My flows", click "Turn on", and click "Send to Outlook now" (or email the .json file to yourself with subject [Urlaubsplaner-Sync]).',
-                    )
-                  : t(
-                      'Öffne den importierten Flow unter „Meine Flows“ und klicke auf „Aktivieren“ (und einmal auf „Ausführen“ für den sofortigen Abgleich).',
-                      'Open the imported flow under "My flows" and click "Turn on" (and "Run" once for immediate sync).',
-                    )}
-              </li>
-            </ol>
-            <p className="text-[11px] text-muted-foreground pt-1">
-              {t(
-                'Jede Person mit eigenem Urlaubsplaner-Konto lädt einfach ihr eigenes Paket herunter – der Flow synchronisiert nur deine eigenen Urlaubstage und löscht stornierte Tage automatisch wieder sauber aus deinem Outlook-Hauptkalender.',
-                'Each colleague with a Vacation Planner account simply downloads their own package — the flow only manages your synced vacation events and cleanly removes canceled days from your primary Outlook calendar.',
-              )}
-            </p>
-          </div>
-        </div>
-      )}
+      {expanded && bodyContent}
     </div>
   )
 }

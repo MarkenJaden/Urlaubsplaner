@@ -178,7 +178,7 @@ export function SettingsClient({
   return (
     <div className="min-h-screen bg-background">
       <Header isLoggedIn />
-      <main className="container mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
+      <main className="container mx-auto max-w-5xl space-y-6 px-4 py-6 sm:py-8">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4">
           <div>
             <Link href="/" className="text-sm text-primary hover:underline">
@@ -232,7 +232,7 @@ export function SettingsClient({
           })}
         </nav>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
           {/* Desktop Sticky Sidebar */}
           <aside className="hidden lg:block lg:sticky lg:top-6">
             <nav aria-label={t('Einstellungsbereiche', 'Settings sections')} className="space-y-1.5 rounded-xl border bg-card p-2">
@@ -265,72 +265,39 @@ export function SettingsClient({
           </aside>
 
           {/* Active Tab Content */}
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-5">
             {activeTab === 'planning' && (
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                <div className="space-y-6">
-                  <section className="rounded-xl border bg-card p-4 sm:p-6">
-                    <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
-                      <MapPin className="h-5 w-5" /> {t('Meine Region', 'My Region')}
-                    </h2>
-                    <div className="space-y-3">
-                      <LocationFields
-                        countries={countries}
-                        country={home.country}
-                        onCountryChange={country => {
-                          if (country !== home.country) updatePrefs.mutate(countryChangePatch(country))
-                        }}
-                        subdivisions={home.subdivisions}
-                        subdivision={home.subdivision}
-                        onSubdivisionChange={subdivision => updatePrefs.mutate({ subdivision, holidayGroup: null })}
-                        groups={home.region.candidates}
-                        holidayGroup={home.region.group}
-                        onHolidayGroupChange={holidayGroup => updatePrefs.mutate({ holidayGroup })}
-                      />
-                    </div>
-                    {home.isError && (
-                      <Button variant="outline" className="mt-3" onClick={() => home.retry()}>
-                        {t('Regionen erneut laden', 'Reload regions')}
-                      </Button>
-                    )}
-                    <p className="mt-3 text-xs text-muted-foreground">
-                      {t('Wird mit deinen Geräten synchronisiert und für Ferien und Feiertage im Abo verwendet.', 'Synced across your devices and used for holidays and school breaks in your calendar feed.')}
-                    </p>
-                  </section>
+              <div className="space-y-5">
+                <section className="rounded-xl border bg-card p-5 sm:p-6">
+                  <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+                    <MapPin className="h-5 w-5" /> {t('Meine Region', 'My Region')}
+                  </h2>
+                  <div className="space-y-3">
+                    <LocationFields
+                      countries={countries}
+                      country={home.country}
+                      onCountryChange={country => {
+                        if (country !== home.country) updatePrefs.mutate(countryChangePatch(country))
+                      }}
+                      subdivisions={home.subdivisions}
+                      subdivision={home.subdivision}
+                      onSubdivisionChange={subdivision => updatePrefs.mutate({ subdivision, holidayGroup: null })}
+                      groups={home.region.candidates}
+                      holidayGroup={home.region.group}
+                      onHolidayGroupChange={holidayGroup => updatePrefs.mutate({ holidayGroup })}
+                    />
+                  </div>
+                  {home.isError && (
+                    <Button variant="outline" className="mt-3" onClick={() => home.retry()}>
+                      {t('Regionen erneut laden', 'Reload regions')}
+                    </Button>
+                  )}
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {t('Wird mit deinen Geräten synchronisiert und für Ferien und Feiertage im Abo verwendet.', 'Synced across your devices and used for holidays and school breaks in your calendar feed.')}
+                  </p>
+                </section>
 
-                  <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="flex items-center gap-2 text-lg font-semibold">
-                        <Globe className="h-5 w-5" /> {t('Sprache / Language', 'Language / Sprache')}
-                      </h2>
-                      <div className="inline-flex items-center rounded-lg border bg-background p-0.5" role="group" aria-label={t('Sprache wählen', 'Choose language')}>
-                        <button
-                          type="button"
-                          onClick={() => setLanguage('de')}
-                          aria-pressed={language === 'de'}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'de' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
-                        >
-                          <LanguageFlag language="de" className="h-3 w-4.5" />
-                          <span>Deutsch</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLanguage('en')}
-                          aria-pressed={language === 'en'}
-                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'en' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
-                        >
-                          <LanguageFlag language="en" className="h-3 w-4.5" />
-                          <span>English</span>
-                        </button>
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {t('Wird in deinem Konto gespeichert und automatisch auf allen Geräten nach dem Anmelden aktiviert.', 'Saved in your account and automatically applied across all devices when you sign in.')}
-                    </p>
-                  </section>
-                </div>
-
-                <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6 h-fit">
+                <section className="space-y-4 rounded-xl border bg-card p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="flex items-center gap-2 text-lg font-semibold">
                       <Briefcase className="h-5 w-5" /> {t(`Meine Arbeitswoche (${workDays.length}-Tage-Woche)`, `My Workweek (${workDays.length}-day week)`)}
@@ -388,18 +355,55 @@ export function SettingsClient({
                     })}
                   </div>
                 </section>
+
+                <section className="space-y-3 rounded-xl border bg-card p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-lg font-semibold">
+                      <Globe className="h-5 w-5" /> {t('Sprache / Language', 'Language / Sprache')}
+                    </h2>
+                    <div className="inline-flex items-center rounded-lg border bg-background p-0.5" role="group" aria-label={t('Sprache wählen', 'Choose language')}>
+                      <button
+                        type="button"
+                        onClick={() => setLanguage('de')}
+                        aria-pressed={language === 'de'}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'de' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+                      >
+                        <LanguageFlag language="de" className="h-3 w-4.5" />
+                        <span>Deutsch</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLanguage('en')}
+                        aria-pressed={language === 'en'}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${language === 'en' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+                      >
+                        <LanguageFlag language="en" className="h-3 w-4.5" />
+                        <span>English</span>
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t('Wird in deinem Konto gespeichert und automatisch auf allen Geräten nach dem Anmelden aktiviert.', 'Saved in your account and automatically applied across all devices when you sign in.')}
+                  </p>
+                </section>
               </div>
             )}
 
             {activeTab === 'feeds' && (
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6 xl:col-span-6 h-fit">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold">
-                    <CalendarDays className="h-5 w-5" /> {t('Haupt-Kalender-Abo', 'Main Calendar Feed')}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {t('Abonniere deinen Plan einmal als Haupt-Feed oder lege rechts getrennte Kalender-Abos mit eigenen Filtern und Kategorien an.', 'Subscribe to your plan as a main feed or create separate calendar feeds with custom filters and categories on the right.')}
-                  </p>
+              <div className="space-y-5">
+                <section className="space-y-5 rounded-xl border bg-card p-5 sm:p-6">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-lg font-semibold">
+                      <CalendarDays className="h-5 w-5" /> {t('Haupt-Kalender-Abo', 'Main Calendar Feed')}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {t(
+                        'Wähle, was in deinem persönlichen Kalender-Feed erscheinen soll, und verbinde ihn direkt mit Google, Apple oder Outlook.',
+                        'Choose what appears in your personal calendar feed and connect it directly to Google, Apple, or Outlook.',
+                      )}
+                    </p>
+                  </div>
+
                   <CalendarFeedOptions
                     prefs={prefs}
                     sharedOverlays={prefs.sharedOverlays ?? []}
@@ -407,64 +411,84 @@ export function SettingsClient({
                     regionLabel={regionLabel}
                     onUpdate={patch => updatePrefs.mutate(patch)}
                   />
-                  {!home.locationReady && <p className="text-xs text-muted-foreground">{t('Wähle zuerst deine Region, um Ferien, Feiertage und Brückentage einzuschließen.', 'Choose your region first to include holidays and bridge days.')}</p>}
-                  {home.region.ambiguous && prefs.feedIncludeSchoolHolidays && <p className="text-xs text-muted-foreground">{t('Wähle deine Ferienregion, damit das Abo nur deine Schulferien enthält.', 'Choose your school holiday group so the feed only includes your school breaks.')}</p>}
-                  <p className="text-xs text-muted-foreground">{t('Ferien und Feiertage umfassen das vorherige, aktuelle und nächste Jahr.', 'Holidays cover the previous, current, and next year.')}</p>
-                  <label className="block text-sm font-medium">
-                    {t('Dein privater Haupt-Abo-Link', 'Your private main feed URL')}
-                    <input
-                      aria-label={t('Privater Kalender-Abo-Link', 'Private calendar feed URL')}
-                      readOnly
-                      value={calendarUrl}
-                      className="mt-1 min-h-11 w-full rounded-lg border bg-muted px-3 font-mono text-xs"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" onClick={copyUrl}>
-                      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                      {copied ? t('Kopiert', 'Copied') : t('Link kopieren', 'Copy link')}
-                    </Button>
-                    {origin && (
-                      <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white">
-                        <a href={googleCalendarUrl} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="h-4 w-4" /> {t('Google Kalender', 'Google Calendar')}
-                        </a>
-                      </Button>
-                    )}
-                    {origin && (
-                      <Button asChild variant="secondary">
-                        <a href={subscriptionUrl}>
-                          <ExternalLink className="h-4 w-4" /> {t('Apple Kalender', 'Apple Calendar')}
-                        </a>
-                      </Button>
-                    )}
-                    {origin && (
-                      <Button asChild variant="outline">
-                        <a href={outlookWebUrl} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="h-4 w-4" /> Outlook.com
-                        </a>
-                      </Button>
-                    )}
-                  </div>
-                  <div className="space-y-1.5 rounded-lg bg-muted/50 p-3 text-xs">
-                    <p><strong>{t('Google Kalender:', 'Google Calendar:')}</strong> {t('Klicke auf „Google Kalender“ und bestätige im neuen Tab „Hinzufügen“.', 'Click "Google Calendar" and confirm "Add" in the new tab.')}</p>
-                    <p><strong>iPhone / Mac:</strong> {t('Klicke auf „Apple Kalender“ oder füge den Link unter Kalender → Kalenderabo hinzufügen ein.', 'Click "Apple Calendar" or paste the URL under Calendar → Add Calendar Subscription.')}</p>
-                    <p><strong>{t('Outlook im Web:', 'Outlook on the web:')}</strong> {t('Klicke auf „Outlook.com“ oder füge den Link unter „Aus dem Internet abonnieren“ ein.', 'Click "Outlook.com" or paste the URL under "Subscribe from web".')}</p>
-                    <p className="text-muted-foreground">{t('Änderungen machst du hier im Urlaubsplaner. Das Abo ist schreibgeschützt.', 'Make changes here in Vacation Planner. The feed is read-only.')}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <p className="flex items-start gap-2 text-xs text-muted-foreground">
-                      <ShieldCheck className="h-4 w-4 shrink-0" />
-                      {t('Privater Link – nur in deinen eigenen Kalender-Apps eintragen.', 'Private link – only paste into your own calendar apps.')}
+
+                  {!home.locationReady && (
+                    <p className="text-xs text-muted-foreground">
+                      {t('Wähle zuerst deine Region, um Ferien, Feiertage und Brückentage einzuschließen.', 'Choose your region first to include holidays and bridge days.')}
                     </p>
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={rotateToken}>
-                      <RefreshCw className="h-3.5 w-3.5" /> {t('Link erneuern', 'Regenerate link')}
-                    </Button>
+                  )}
+                  {home.region.ambiguous && prefs.feedIncludeSchoolHolidays && (
+                    <p className="text-xs text-muted-foreground">
+                      {t('Wähle deine Ferienregion, damit das Abo nur deine Schulferien enthält.', 'Choose your school holiday group so the feed only includes your school breaks.')}
+                    </p>
+                  )}
+
+                  <div className="space-y-3 border-t pt-4">
+                    <div className="flex flex-wrap gap-2">
+                      {origin && (
+                        <Button asChild className="bg-blue-600 hover:bg-blue-700 text-white">
+                          <a href={googleCalendarUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-4 w-4" /> {t('Google Kalender', 'Google Calendar')}
+                          </a>
+                        </Button>
+                      )}
+                      {origin && (
+                        <Button asChild variant="secondary">
+                          <a href={subscriptionUrl}>
+                            <ExternalLink className="h-4 w-4" /> {t('Apple Kalender', 'Apple Calendar')}
+                          </a>
+                        </Button>
+                      )}
+                      {origin && (
+                        <Button asChild variant="outline">
+                          <a href={outlookWebUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-4 w-4" /> Outlook.com
+                          </a>
+                        </Button>
+                      )}
+                      <Button variant="outline" onClick={copyUrl}>
+                        {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                        {copied ? t('Kopiert', 'Copied') : t('Link kopieren', 'Copy link')}
+                      </Button>
+                    </div>
+
+                    <label className="block text-xs font-medium text-muted-foreground">
+                      {t('Dein privater Haupt-Abo-Link', 'Your private main feed URL')}
+                      <input
+                        aria-label={t('Privater Kalender-Abo-Link', 'Private calendar feed URL')}
+                        readOnly
+                        value={calendarUrl}
+                        className="mt-1 min-h-10 w-full rounded-lg border bg-muted px-3 font-mono text-xs text-foreground"
+                      />
+                    </label>
+
+                    <details className="rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+                      <summary className="cursor-pointer font-medium text-foreground select-none">
+                        {t('Anleitung für Google, Apple & Outlook', 'Instructions for Google, Apple & Outlook')}
+                      </summary>
+                      <div className="mt-2 space-y-1.5 border-t pt-2 text-muted-foreground">
+                        <p><strong className="text-foreground">{t('Google Kalender:', 'Google Calendar:')}</strong> {t('Klicke auf „Google Kalender“ und bestätige im neuen Tab „Hinzufügen“.', 'Click "Google Calendar" and confirm "Add" in the new tab.')}</p>
+                        <p><strong className="text-foreground">iPhone / Mac:</strong> {t('Klicke auf „Apple Kalender“ oder füge den Link unter Kalender → Kalenderabo hinzufügen ein.', 'Click "Apple Calendar" or paste the URL under Calendar → Add Calendar Subscription.')}</p>
+                        <p><strong className="text-foreground">{t('Outlook im Web:', 'Outlook on the web:')}</strong> {t('Klicke auf „Outlook.com“ oder füge den Link unter „Aus dem Internet abonnieren“ ein.', 'Click "Outlook.com" or paste the URL under "Subscribe from web".')}</p>
+                        <p>{t('Ferien und Feiertage umfassen das vorherige, aktuelle und nächste Jahr. Änderungen machst du hier im Urlaubsplaner – das Abo ist schreibgeschützt.', 'Holidays cover the previous, current, and next year. Make changes here in Vacation Planner – the feed is read-only.')}</p>
+                      </div>
+                    </details>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        {t('Privater Link – nur in deinen eigenen Kalender-Apps eintragen.', 'Private link – only paste into your own calendar apps.')}
+                      </p>
+                      <Button variant="ghost" size="sm" disabled={busy} onClick={rotateToken}>
+                        <RefreshCw className="h-3.5 w-3.5" /> {t('Link erneuern', 'Regenerate link')}
+                      </Button>
+                    </div>
                   </div>
                 </section>
 
-                <section className="rounded-xl border bg-card p-4 sm:p-6 xl:col-span-6 h-fit">
+                <section className="rounded-xl border bg-card p-5 sm:p-6">
                   <CalendarFeedsList
+                    embedded={false}
                     feeds={feeds}
                     sharedOverlays={prefs.sharedOverlays ?? []}
                     origin={origin}
@@ -483,6 +507,7 @@ export function SettingsClient({
                 origin={origin}
                 onUpdateMainPrefs={patch => updatePrefs.mutate(patch)}
                 defaultExpanded
+                standalone
               />
             )}
 
